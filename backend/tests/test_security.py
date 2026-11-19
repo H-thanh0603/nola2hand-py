@@ -143,3 +143,19 @@ def test_client_ip_tin_proxy_khi_duoc_bat(monkeypatch):
 
     monkeypatch.setattr(settings, "trust_proxy_headers", False)
     assert client_ip(request) == "127.0.0.1"
+
+
+def test_cors_chi_mo_origin_da_cau_hinh():
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    client = TestClient(create_app())
+    preflight = {"Access-Control-Request-Method": "GET"}
+    evil = client.options("/api/v1/listings", headers={"Origin": "https://evil.example", **preflight})
+    assert "access-control-allow-origin" not in evil.headers
+
+    good = client.options(
+        "/api/v1/listings", headers={"Origin": "http://localhost:5173", **preflight}
+    )
+    assert good.headers["access-control-allow-origin"] == "http://localhost:5173"

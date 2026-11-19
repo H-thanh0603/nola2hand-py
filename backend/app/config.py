@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     port: int = 4000
     node_env: str = "development"
     client_url: str = "http://localhost:5173"
+    cors_origins: str = ""
     app_url: str = "http://localhost:4000"
     resend_api_key: str = ""
     mail_from: str = ""
@@ -33,6 +34,12 @@ class Settings(BaseSettings):
         parts = urlsplit(value)
         query = [(k, v) for k, v in parse_qsl(parts.query) if k != "schema"]
         return urlunsplit(parts._replace(query=urlencode(query)))
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        if self.cors_origins.strip():
+            return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+        return [self.client_url, self.app_url]
 
     @property
     def is_development(self) -> bool:
