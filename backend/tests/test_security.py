@@ -84,3 +84,9 @@ def test_doc_thoi_han_token(value, seconds):
 def test_thoi_han_token_sai_thi_bao_loi():
     with pytest.raises(ValueError):
         _expiry_seconds("7 ngày")
+
+
+def test_nap_tien_gia_mac_dinh_tat():
+    from app.config import Settings
+
+    assert Settings.model_fields["enable_fake_topup"].default is False

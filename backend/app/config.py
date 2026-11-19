@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     ai_review_analysis: bool = False
     video_agent_url: str = "http://127.0.0.1:48910"
     video_agent_enabled: bool = False
+    enable_fake_topup: bool = False
 
     @field_validator("database_url")
     @classmethod

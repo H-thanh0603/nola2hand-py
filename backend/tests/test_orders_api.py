@@ -583,3 +583,14 @@ def test_don_hang_cua_toi_va_admin_xem_tat_ca(make_user, client):
 
     hidden = client.get(f"/api/v1/orders/{order['id']}", headers=make_user()["headers"])
     assert hidden.status_code == 403
+
+
+def test_topup_bi_tat_khi_chua_bat_co(client, make_user, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "enable_fake_topup", False)
+    user = make_user()
+    response = client.post(
+        "/api/v1/wallet/topup", headers=user["headers"], json={"amount": 10_000}
+    )
+    assert response.status_code == 503, response.text
