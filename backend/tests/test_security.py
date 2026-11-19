@@ -159,3 +159,14 @@ def test_cors_chi_mo_origin_da_cau_hinh():
         "/api/v1/listings", headers={"Origin": "http://localhost:5173", **preflight}
     )
     assert good.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_loi_khong_luong_truoc_khong_lo_chi_tiet():
+    import asyncio
+
+    from app.errors import unhandled_handler
+
+    response = asyncio.run(unhandled_handler(None, RuntimeError("mat khau db: secret")))
+    assert response.status_code == 500
+    assert "secret" not in response.body.decode()
+    assert "Lỗi hệ thống" in response.body.decode()
