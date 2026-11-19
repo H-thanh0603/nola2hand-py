@@ -659,6 +659,8 @@ def update_listing(
         raise ApiError(404, "Không tìm thấy tin đăng")
     original_price = listing.price  # update() bên dưới đồng bộ luôn object trong session
     was_active = listing.status == "ACTIVE"
+    # Tin đang chờ duyệt phải giữ nguyên trạng thái để admin kiểm duyệt
+    new_status = listing.status if listing.status == "PENDING_REVIEW" else "ACTIVE"
 
     data = payload.model_dump(exclude_unset=True)
     images = data.pop("images", None)
@@ -686,12 +688,12 @@ def update_listing(
             Listing.status.in_(EDITABLE_STATUSES),
             Listing.updatedAt == listing.updatedAt,  # chống ghi đè khi tin vừa đổi
         )
-        .values(**data, status="ACTIVE", updatedAt=now())
+        .values(**data, status=new_status, updatedAt=now())
     )
     if changed.rowcount == 0:
         raise ApiError(409, "Tin đang được giữ/bán hết hoặc vừa thay đổi, không thể sửa")
 
-    if not was_active:  # tin được đăng lại ngay, báo cho tìm kiếm đã lưu
+    if new_status == "ACTIVE" and not was_active:  # tin được đăng lại ngay, báo cho tìm kiếm đã lưu
         db.flush()
         notify_matching_searches(db, listing.id)
 
@@ -745,6 +747,8 @@ def boost_listing(
     listing = db.execute(select(Listing).where(Listing.id == listing_id)).scalar_one_or_none()
     if listing is None or listing.sellerId != user.id:
         raise ApiError(404, "Không tìm thấy tin đăng")
+    if listing.status != "ACTIVE":
+        raise ApiError(400, "Chỉ có thể đẩy tin đang hiển thị")
 
     fee_config = db.execute(
         select(FeeConfig).where(
@@ -796,6 +800,11 @@ def toggle_favorite(
     user: CurrentUser = Depends(current_user),
     db: Session = Depends(get_db),
 ):
+    listed = db.execute(
+        select(Listing.id).where(Listing.id == listing_id, Listing.status == "ACTIVE")
+    ).scalar_one_or_none()
+    if listed is None:
+        raise ApiError(404, "Không tìm thấy tin đăng")
     favorite = db.execute(
         select(Favorite).where(Favorite.userId == user.id, Favorite.listingId == listing_id)
     ).scalar_one_or_none()

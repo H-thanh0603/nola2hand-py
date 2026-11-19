@@ -366,3 +366,33 @@ def test_danh_sach_cho_duyet_can_quyen_noi_dung(make_user, client):
     ).json()
     assert any(item["id"] == listing["id"] for item in body["data"])
     assert all(item["status"] == "PENDING_REVIEW" for item in body["data"])
+
+
+def test_sua_tin_cho_duyet_khong_tu_duyet(make_user, client):
+    seller = make_user(roles=["SELLER"], verified=True)
+    listing = _create_listing(client, seller)
+    _force_pending(listing["id"])
+
+    response = client.patch(
+        f"/api/v1/listings/{listing['id']}",
+        headers=seller["headers"],
+        json={"price": 400000},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "PENDING_REVIEW"
+
+
+def test_day_tin_chi_khi_dang_hien(make_user, client):
+    seller = make_user(roles=["SELLER"], verified=True)
+    listing = _create_listing(client, seller)
+    _force_pending(listing["id"])
+
+    response = client.post(f"/api/v1/listings/{listing['id']}/boost", headers=seller["headers"])
+    assert response.status_code == 400
+    assert response.json() == {"message": "Chỉ có thể đẩy tin đang hiển thị"}
+
+
+def test_yeu_thich_tin_khong_ton_tai(make_user, client):
+    buyer = make_user()
+    response = client.post("/api/v1/listings/99999999/favorite", headers=buyer["headers"])
+    assert response.status_code == 404
