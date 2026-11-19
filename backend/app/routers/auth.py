@@ -14,7 +14,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import CurrentUser, current_user
 from ..errors import ApiError
-from ..limits import MemoryLimiter, mail_limit
+from ..limits import MemoryLimiter, client_ip, client_ip, mail_limit
 from ..models import Role, SellerProfile, User, UserRole, Wallet
 from ..security import create_access_token, hash_password, verify_password
 from ..serialize import public_user, to_dict
@@ -28,7 +28,7 @@ auth_limiter = MemoryLimiter(100, 15 * 60 * 1000)
 
 
 def auth_rate_limit(request: Request) -> None:
-    auth_limiter.check(request.client.host if request.client else "unknown")
+    auth_limiter.check(client_ip(request))
 
 
 router = APIRouter(dependencies=[Depends(auth_rate_limit)])

@@ -120,3 +120,26 @@ def test_production_tu_choi_jwt_yeu_va_nap_tien_gia():
         jwt_secret="x" * 40,
     )
     assert ok.jwt_secret == "x" * 40
+
+
+def _request(headers=None, client=("127.0.0.1", 1234)):
+    from starlette.requests import Request
+
+    return Request(
+        {
+            "type": "http",
+            "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+            "client": client,
+        }
+    )
+
+
+def test_client_ip_tin_proxy_khi_duoc_bat(monkeypatch):
+    from app.limits import client_ip
+
+    request = _request({"X-Forwarded-For": "203.0.113.7, 10.0.0.1"})
+    monkeypatch.setattr(settings, "trust_proxy_headers", True)
+    assert client_ip(request) == "203.0.113.7"
+
+    monkeypatch.setattr(settings, "trust_proxy_headers", False)
+    assert client_ip(request) == "127.0.0.1"
