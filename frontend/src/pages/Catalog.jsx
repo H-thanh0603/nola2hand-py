@@ -469,7 +469,7 @@ export default function Catalog() {
           </label>
         </div>
 
-        <div className="catalog-layout">
+        <div className={'catalog-layout' + (home ? ' catalog-home' : '')}>
           <aside className="catalog-sidebar">
             <button
               type="button"

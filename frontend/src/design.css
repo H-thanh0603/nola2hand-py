@@ -166,3 +166,14 @@ body:has(#comparison-tray:not([hidden])) #toast-root{bottom:100px}
 .listing-video-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--green-dark);margin-bottom:9px}
 .listing-video-label .ui-icon{width:16px;height:16px}
 .listing-video video{width:100%;max-width:320px;border-radius:10px;background:#000;display:block}
+
+/* Trang chủ: khám phá tin đăng full chiều rộng, bộ lọc chỉ hiện khi tìm kiếm/danh mục */
+.catalog-layout.catalog-home{display:block}
+.catalog-home .catalog-sidebar{display:none}
+.catalog-home .catalog-products .pgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1200px){.catalog-home .catalog-products .pgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){.catalog-home .catalog-products .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+  .catalog-home .catalog-sidebar{display:grid}
+  .catalog-home .catalog-products .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

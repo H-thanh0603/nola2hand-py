@@ -527,31 +527,12 @@ export default function Listing() {
               </div>
             )}
             
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 10,
-                marginBottom: 12,
-              }}
-            >
-              <button
-                className={'btn btn-line' + (saved ? ' is-saved' : '')}
-                onClick={toggleFav}
-                aria-pressed={saved}
-              >
-                <Icon name="heart" /> Lưu tin
-              </button>
-              <button className="btn btn-dark" onClick={startChat}>
-                <Icon name="chat" /> Chat
-              </button>
-            </div>
             <button
               className="btn btn-green"
               style={{ width: '100%', padding: 14 }}
-              onClick={openOffer}
+              onClick={buyNow}
             >
-              💰 Trả giá
+              Mua ngay
             </button>
             <div
               style={{
@@ -561,19 +542,28 @@ export default function Listing() {
                 marginTop: 10,
               }}
             >
-              <button
-                className="btn btn-line"
-                style={{ padding: 14 }}
-                onClick={addToCart}
-              >
+              <button className="btn btn-line" style={{ padding: 12 }} onClick={openOffer}>
+                💰 Trả giá
+              </button>
+              <button className="btn btn-line" style={{ padding: 12 }} onClick={addToCart}>
                 🛒 Thêm vào giỏ
               </button>
+            </div>
+            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
               <button
-                className="btn btn-green"
-                style={{ padding: 14 }}
-                onClick={buyNow}
+                className={'btn btn-line btn-sm' + (saved ? ' is-saved' : '')}
+                style={{ flex: 1 }}
+                onClick={toggleFav}
+                aria-pressed={saved}
               >
-                Mua ngay
+                <Icon name="heart" /> Lưu tin
+              </button>
+              <button
+                className="btn btn-line btn-sm"
+                style={{ flex: 1 }}
+                onClick={startChat}
+              >
+                <Icon name="chat" /> Chat
               </button>
             </div>
             <div
