@@ -18,6 +18,7 @@ from ..limits import MemoryLimiter, mail_limit
 from ..models import Role, SellerProfile, User, UserRole, Wallet
 from ..security import create_access_token, hash_password, verify_password
 from ..serialize import public_user, to_dict
+from ..services.bans import lift_expired_ban
 from ..services.mail import email_mode, send_account_email
 from ..utils import now
 from ..validators import clean_email, password, phone_vn
@@ -309,6 +310,7 @@ def login(payload: LoginIn, db: Session = Depends(get_db)):
     user = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
     if user is None:
         raise ApiError(401, "Email hoặc mật khẩu chưa đúng")
+    lift_expired_ban(db, user)
     if user.status == "BANNED":
         raise ApiError(403, f"Tài khoản đã bị khóa: {user.banReason or ''}")
     if not verify_password(payload.password, user.passwordHash):

@@ -15,6 +15,7 @@ from ..pagination import paged_result, paginate
 from ..quota import account_limit
 from ..serialize import to_dict
 from ..services.admin_permissions import protect_admin_target
+from ..services.bans import BAN_7_DAYS_MARK
 from ..utils import notify, now
 
 router = APIRouter()
@@ -274,7 +275,7 @@ def handle_report(
                 .where(User.id == report.targetUserId)
                 .values(
                     status="BANNED",
-                    banReason=f"{report.reason} ({'khóa 7 ngày' if action == 'BAN_7_DAYS' else 'khóa vĩnh viễn'})",
+                    banReason=f"{report.reason} ({BAN_7_DAYS_MARK if action == 'BAN_7_DAYS' else 'khóa vĩnh viễn'})",
                     bannedAt=now(),
                     sessionVersion=User.sessionVersion + 1,
                     updatedAt=now(),
