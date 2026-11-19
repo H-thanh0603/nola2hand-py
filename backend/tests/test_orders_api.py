@@ -594,3 +594,36 @@ def test_topup_bi_tat_khi_chua_bat_co(client, make_user, monkeypatch):
         "/api/v1/wallet/topup", headers=user["headers"], json={"amount": 10_000}
     )
     assert response.status_code == 503, response.text
+
+
+def test_moi_nguoi_chi_dung_ma_giam_gia_mot_lan(make_user, client):
+    seller = make_user(["SELLER"], verified=True)
+    buyer = make_user(verified=True)
+    first = _listing(client, seller)
+    second = _listing(client, seller)
+    code = f"qa-promo-{uuid4().hex[:8]}"
+
+    with SessionLocal() as db:
+        db.add(
+            Promo(
+                name="Giảm giá QA",
+                type="VOUCHER",
+                code=code,
+                discountType="FIXED",
+                discountValue=10_000,
+                minOrder=0,
+                startsAt=datetime.utcnow() - timedelta(hours=1),
+                endsAt=datetime.utcnow() + timedelta(hours=1),
+                status="ACTIVE",
+            )
+        )
+        db.commit()
+
+    _order(client, buyer, first["id"], promoCode=code)
+    reused = client.post(
+        "/api/v1/orders",
+        headers=buyer["headers"],
+        json={"listingId": second["id"], "promoCode": code, **SHIP},
+    )
+    assert reused.status_code == 400
+    assert reused.json() == {"message": "Bạn đã dùng mã này"}
