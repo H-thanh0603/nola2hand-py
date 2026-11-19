@@ -186,6 +186,7 @@ function RevenueChart() {
       },
       options: {
         responsive: true,
+        maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
           x: {
@@ -250,11 +251,16 @@ function RevenueChart() {
         </p>
       ) : (
         <>
-          <canvas ref={canvasRef} height="110" />
+          <div style={{ position: 'relative', height: 260 }}>
+            <canvas ref={canvasRef} />
+          </div>
           {loading ? (
             <Loading label="Đang tải biểu đồ..." />
           ) : (
-            <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+            <div
+              className="stat-grid"
+              style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}
+            >
               <Stat
                 label={`Doanh thu (${range.from} → ${range.to})`}
                 value={fmtVND(totalRevenue)}
@@ -291,8 +297,6 @@ function Dashboard() {
         <Stat label="Đơn chờ xử lý" value={kpis.pendingOrders} />
         <Stat label="Tổng lượt xem" value={kpis.totalViews} />
         <Stat label="Tin đang bán" value={activeListings} />
-      </div>
-      <div className="stat-grid">
         <Stat
           label="Tổng giá trị đơn đang thực hiện/hoàn tất"
           value={fmtVND(kpis.orderValue)}
@@ -505,61 +509,73 @@ function SellerListings() {
                           <b>{listing.title}</b>
                         </div>
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <b>{fmtVND(listing.price)}</b>
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <StatusPill map={LISTING_PILLS} status={listing.status} />
                       </td>
                       <td>{listing.views || 0}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <button
-                          className="btn btn-line btn-sm"
-                          disabled={Boolean(busy)}
-                          onClick={() => preview(listing.id)}
+                      <td>
+                        <div
+                          style={{
+                            display: 'flex',
+                            gap: 6,
+                            justifyContent: 'flex-end',
+                            flexWrap: 'nowrap',
+                          }}
                         >
-                          Xem trước
-                        </button>
-                        {!BLOCKED_EDIT.includes(listing.status) && (
                           <button
                             className="btn btn-line btn-sm"
-                            onClick={() => navigate(`/edit-listing/${listing.id}`)}
-                          >
-                            Sửa
-                          </button>
-                        )}
-                        {['ACTIVE', 'HIDDEN'].includes(listing.status) && (
-                          <button
-                            className="btn btn-line btn-sm"
+                            title="Xem trước tin"
                             disabled={Boolean(busy)}
-                            onClick={() => toggleVisibility(listing)}
+                            onClick={() => preview(listing.id)}
                           >
-                            {listing.status === 'ACTIVE' ? 'Ẩn' : 'Hiện'}
+                            Xem
                           </button>
-                        )}
-                        <button
-                          className="btn btn-line btn-sm"
-                          title="Đẩy tin 5.000đ/ngày"
-                          disabled={Boolean(busy)}
-                          onClick={() => boost(listing.id)}
-                        >
-                          ⚡ Đẩy
-                        </button>
-                        <button
-                          className="btn btn-line btn-sm"
-                          style={{ color: 'var(--red)' }}
-                          disabled={Boolean(busy)}
-                          onClick={() => remove(listing)}
-                        >
-                          Xoá
-                        </button>
+                          {!BLOCKED_EDIT.includes(listing.status) && (
+                            <button
+                              className="btn btn-line btn-sm"
+                              onClick={() => navigate(`/edit-listing/${listing.id}`)}
+                            >
+                              Sửa
+                            </button>
+                          )}
+                          {['ACTIVE', 'HIDDEN'].includes(listing.status) && (
+                            <button
+                              className="btn btn-line btn-sm"
+                              disabled={Boolean(busy)}
+                              onClick={() => toggleVisibility(listing)}
+                            >
+                              {listing.status === 'ACTIVE' ? 'Ẩn' : 'Hiện'}
+                            </button>
+                          )}
+                          {listing.status === 'ACTIVE' && (
+                            <button
+                              className="btn btn-line btn-sm"
+                              title="Đẩy tin 5.000đ/ngày"
+                              disabled={Boolean(busy)}
+                              onClick={() => boost(listing.id)}
+                            >
+                              ⚡ Đẩy
+                            </button>
+                          )}
+                          <button
+                            className="btn btn-line btn-sm"
+                            style={{ color: 'var(--red)' }}
+                            disabled={Boolean(busy)}
+                            onClick={() => remove(listing)}
+                          >
+                            Xoá
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                   {!rows.length && (
                     <tr>
-                      <td colSpan="5" className="muted">
-                        Chưa có tin nào.
+                      <td colSpan="5" className="muted" style={{ textAlign: 'center', padding: 32 }}>
+                        {status ? 'Không có tin nào ở trạng thái này.' : 'Chưa có tin nào. Đăng tin đầu tiên để bắt đầu bán.'}
                       </td>
                     </tr>
                   )}
@@ -567,7 +583,7 @@ function SellerListings() {
               </table>
             </div>
           </div>
-          <Pagination meta={data.meta} onPage={setPage} />
+          {data.meta.total > 0 && <Pagination meta={data.meta} onPage={setPage} />}
         </>
       )}
     </>
@@ -778,7 +794,7 @@ function ListingForm({ listing = null }) {
   }
 
   return (
-    <div className="sect" style={{ maxWidth: 640 }}>
+    <div className="sect seller-form-wrap" style={{ maxWidth: 680 }}>
       <h2>{editing ? 'Sửa tin đăng' : '＋ Đăng tin mới'}</h2>
       <form onSubmit={submit}>
         <div className="form-row">
@@ -1048,16 +1064,22 @@ function ListingForm({ listing = null }) {
             </fieldset>
           )}
         </details>
-        <button className="btn btn-line" type="button" onClick={preview}>
-          Xem trước
-        </button>{' '}
-        <button className="btn btn-green" style={{ width: '100%' }} disabled={uploading || saving}>
-          {saving
-            ? 'Đang lưu...'
-            : editing
-              ? 'Lưu thay đổi'
-              : 'Đăng tin'}
-        </button>
+        <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+          <button className="btn btn-line" type="button" onClick={preview}>
+            Xem trước
+          </button>
+          <button
+            className="btn btn-green"
+            style={{ flex: 1 }}
+            disabled={uploading || saving}
+          >
+            {saving
+              ? 'Đang lưu...'
+              : editing
+                ? 'Lưu thay đổi'
+                : 'Đăng tin'}
+          </button>
+        </div>
       </form>
     </div>
   );
@@ -1099,14 +1121,22 @@ function SellerOrders() {
           <div style={{ flex: 1 }}>
             <b>#{order.code}</b> <StatusPill map={ORDER_ST} status={order.status} />
             <div style={{ fontSize: 13, marginTop: 4 }}>
-              {order.listing.title} · Buyer: {order.buyer.fullName}
+              {order.listing.title} · Người mua: {order.buyer.fullName}
             </div>
           </div>
-          <b style={{ color: 'var(--green-dark)' }}>{fmtVND(order.totalAmount)}</b>
+          <b style={{ color: 'var(--green-dark)', whiteSpace: 'nowrap' }}>
+            {fmtVND(order.totalAmount)}
+          </b>
         </button>
       ))}
-      {!data.data.length && <p className="muted">Chưa có đơn nào.</p>}
-      <Pagination meta={data.meta} onPage={setPage} />
+      {!data.data.length && (
+        <div className="empty">
+          <div className="e">🧾</div>
+          <h3>Chưa có đơn bán nào</h3>
+          <p className="muted">Đơn hàng người mua đặt sẽ hiện ở đây kèm trạng thái xử lý.</p>
+        </div>
+      )}
+      {data.meta.total > 0 && <Pagination meta={data.meta} onPage={setPage} />}
     </>
   );
 }
@@ -1171,8 +1201,17 @@ function SellerOffers() {
           )}
         </div>
       ))}
-      {!data.data.length && <p className="muted">Chưa có đề nghị trả giá.</p>}
-      <Pagination meta={data.meta} onPage={setPage} />
+      {!data.data.length && (
+        <div className="empty">
+          <div className="e">💬</div>
+          <h3>Chưa có đề nghị trả giá</h3>
+          <p className="muted">
+            Khi người mua gửi giá đề nghị cho tin của bạn, yêu cầu sẽ xuất hiện ở đây để bạn đồng ý
+            hoặc từ chối.
+          </p>
+        </div>
+      )}
+      {data.meta.total > 0 && <Pagination meta={data.meta} onPage={setPage} />}
     </div>
   );
 }
