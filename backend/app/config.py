@@ -1,7 +1,7 @@
 """Cấu hình đọc từ .env — dùng chung biến với bản Node."""
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.node_env != "production"
+
+    @model_validator(mode="after")
+    def _production_safety(self):
+        if self.node_env != "production":
+            return self
+        weak = {"dev-only-secret", "thay-bang-chuoi-bi-mat-cua-ban", ""}
+        if self.jwt_secret in weak or len(self.jwt_secret) < 32:
+            raise ValueError("JWT_SECRET phải là chuỗi bí mật riêng, dài ít nhất 32 ký tự khi NODE_ENV=production")
+        if self.enable_fake_topup:
+            raise ValueError("Không được bật ENABLE_FAKE_TOPUP khi NODE_ENV=production")
+        return self
 
 
 settings = Settings()

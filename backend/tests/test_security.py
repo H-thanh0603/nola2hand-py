@@ -90,3 +90,33 @@ def test_nap_tien_gia_mac_dinh_tat():
     from app.config import Settings
 
     assert Settings.model_fields["enable_fake_topup"].default is False
+
+
+def test_production_tu_choi_jwt_yeu_va_nap_tien_gia():
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            database_url="postgresql://x",
+            node_env="production",
+            jwt_secret="dev-only-secret",
+            enable_fake_topup=False,
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            database_url="postgresql://x",
+            node_env="production",
+            jwt_secret="x" * 40,
+            enable_fake_topup=True,
+        )
+    ok = Settings(
+        _env_file=None,
+        database_url="postgresql://x",
+        node_env="production",
+        jwt_secret="x" * 40,
+    )
+    assert ok.jwt_secret == "x" * 40
