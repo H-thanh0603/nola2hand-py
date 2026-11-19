@@ -192,7 +192,7 @@ def create_single_order(
         raise ApiError(409, "Sản phẩm vừa được người khác đặt, vui lòng chọn tin khác")
 
     order = Order(
-        code=gen_order_code(),
+        code=gen_order_code(db),
         buyerId=buyer_id,
         sellerId=listing.sellerId,
         listingId=listing.id,

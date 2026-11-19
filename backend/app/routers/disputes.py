@@ -115,7 +115,7 @@ def open_dispute(
 
     escrow = db.execute(select(Escrow).where(Escrow.orderId == order.id)).scalar_one_or_none()
     dispute = Dispute(
-        code=gen_dispute_code(),
+        code=gen_dispute_code(db),
         orderId=order.id,
         buyerId=order.buyerId,
         sellerId=order.sellerId,

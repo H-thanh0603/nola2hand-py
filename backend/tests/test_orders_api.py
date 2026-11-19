@@ -627,3 +627,18 @@ def test_moi_nguoi_chi_dung_ma_giam_gia_mot_lan(make_user, client):
     )
     assert reused.status_code == 400
     assert reused.json() == {"message": "Bạn đã dùng mã này"}
+
+
+def test_ma_don_va_tranh_chap_ngau_nhien_khong_trung():
+    import re
+
+    from app.utils import gen_dispute_code, gen_order_code
+
+    with SessionLocal() as db:
+        orders = {gen_order_code(db) for _ in range(50)}
+        disputes = {gen_dispute_code(db) for _ in range(50)}
+
+    assert len(orders) == 50
+    assert all(re.fullmatch(r"NL2H-\d{5}", code) for code in orders)
+    assert len(disputes) == 50
+    assert all(re.fullmatch(r"TC-\d{4}", code) for code in disputes)

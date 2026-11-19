@@ -1,13 +1,13 @@
 """Helper dùng chung — port dần từ src/utils.js khi tới route cần."""
 import math
-import random
+import secrets
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .errors import ApiError
-from .models import Category, FeeConfig, Notification, OrderTimeline, Wallet, WalletTransaction
+from .models import Category, Dispute, FeeConfig, Notification, Order, OrderTimeline, Wallet, WalletTransaction
 from .types import as_json_datetime
 
 
@@ -92,12 +92,28 @@ def apply_wallet(
     return balance_after
 
 
-def gen_order_code() -> str:
-    return f"NL2H-{random.randint(10000, 99999)}"
+def _unique_code(db: Session, code_factory, exists) -> str:
+    for _ in range(20):
+        code = code_factory()
+        if not exists(db, code):
+            return code
+    raise ApiError(503, "Không tạo được mã, vui lòng thử lại")
 
 
-def gen_dispute_code() -> str:
-    return f"TC-{random.randint(1000, 9999)}"
+def gen_order_code(db: Session) -> str:
+    return _unique_code(
+        db,
+        lambda: f"NL2H-{10000 + secrets.randbelow(90000)}",
+        lambda d, code: d.execute(select(Order.id).where(Order.code == code)).scalar_one_or_none() is not None,
+    )
+
+
+def gen_dispute_code(db: Session) -> str:
+    return _unique_code(
+        db,
+        lambda: f"TC-{1000 + secrets.randbelow(9000)}",
+        lambda d, code: d.execute(select(Dispute.id).where(Dispute.code == code)).scalar_one_or_none() is not None,
+    )
 
 
 def push_timeline(db: Session, order_id: int, status: str, note: str | None = None) -> None:
