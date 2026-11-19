@@ -289,13 +289,34 @@ def handle_report(
                     detail={"reportId": report.id, "reason": report.reason},
                 )
             )
-        elif action == "REMOVE_CONTENT" and report.targetType in ("SHOP", "USER"):
+        elif action == "REMOVE_CONTENT":
+            removed = False
+            if report.targetType in ("LISTING", "LISTING_DESC"):
+                changed = db.execute(
+                    update(Listing)
+                    .where(
+                        Listing.id == report.targetId,
+                        Listing.status.in_(("ACTIVE", "RESERVED", "PENDING_REVIEW")),
+                    )
+                    .values(status="HIDDEN", updatedAt=now())
+                )
+                removed = changed.rowcount > 0
+            elif report.targetType == "AVATAR":
+                changed = db.execute(
+                    update(User)
+                    .where(User.id == report.targetId)
+                    .values(avatarUrl=None, updatedAt=now())
+                )
+                removed = changed.rowcount > 0
             db.add(
                 AuditLog(
                     adminId=admin.id,
-                    action="REMOVE_CONTENT_NOOP",
+                    action="REMOVE_CONTENT" if removed else "REMOVE_CONTENT_NOOP",
                     target=f"{report.targetType.lower()}:{report.targetId}",
-                    detail={"reportId": report.id, "note": "No content to hide for SHOP/USER"},
+                    detail={
+                        "reportId": report.id,
+                        "note": "Đã ẩn nội dung" if removed else "Loại nội dung chưa hỗ trợ ẩn tự động",
+                    },
                 )
             )
     notify(
