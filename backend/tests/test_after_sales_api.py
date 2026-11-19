@@ -4,7 +4,9 @@ from datetime import datetime, timedelta
 from sqlalchemy import select, update
 
 from app.db import SessionLocal
+from app.utils import now
 from app.models import (
+    Category,
     Listing,
     Notification,
     Order,
@@ -391,8 +393,7 @@ def test_bao_cao_vi_pham_va_xu_ly(make_user, client):
         headers=buyer["headers"],
         json={
             "targetType": "AVATAR",
-            "targetId": 1,
-            "targetUserId": offender["id"],
+            "targetId": offender["id"],
             "reason": "Ảnh phản cảm",
         },
     ).json()["report"]["id"]
@@ -506,3 +507,44 @@ def test_chua_hoan_tat_thi_khong_danh_gia_duoc(make_user, client):
         json={"rating": 5},
     )
     assert wrong.status_code == 403
+
+
+def test_ban_dung_chu_noi_dung_khong_theo_target_user(client, make_user):
+    from app.models import Category
+
+    admin = make_user(["ADMIN_CONTENT"])
+    seller = make_user(roles=["SELLER"], verified=True)
+    victim = make_user()
+    with SessionLocal() as db:
+        category_id = db.execute(select(Category.id).limit(1)).scalar_one()
+        listing = Listing(
+            sellerId=seller["id"],
+            categoryId=category_id,
+            title="Tin để báo cáo",
+            description="Mô tả đủ dài cho tin đăng thử nghiệm.",
+            price=100000,
+            status="ACTIVE",
+            updatedAt=now(),
+        )
+        db.add(listing)
+        db.commit()
+        listing_id = listing.id
+
+    report_id = client.post(
+        "/api/v1/reports",
+        headers=victim["headers"],
+        json={
+            "targetType": "LISTING",
+            "targetId": listing_id,
+            "targetUserId": victim["id"],
+            "reason": "Hàng giả",
+        },
+    ).json()["report"]["id"]
+    client.patch(
+        f"/api/v1/reports/admin/{report_id}",
+        headers=admin["headers"],
+        json={"status": "RESOLVED", "action": "BAN_7_DAYS"},
+    )
+    with SessionLocal() as db:
+        assert db.get(User, seller["id"]).status == "BANNED"
+        assert db.get(User, victim["id"]).status == "ACTIVE"

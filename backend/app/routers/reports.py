@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import CurrentUser, require_role
 from ..errors import ApiError
-from ..models import AuditLog, Listing, Report, Role, User, UserRole
+from ..models import AuditLog, Listing, Message, Report, Role, User, UserRole
 from ..pagination import paged_result, paginate
 from ..quota import account_limit
 from ..serialize import to_dict
@@ -70,22 +70,39 @@ def _month_start_utc() -> datetime:
     return start.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+def _content_owner(db: Session, target_type: str, target_id: int) -> int:
+    """Chủ sở hữu nội dung bị báo cáo — không tin targetUserId do client gửi."""
+    if target_type in ("SHOP", "USER"):
+        owner = db.execute(select(User.id).where(User.id == target_id)).scalar_one_or_none()
+    elif target_type in ("LISTING", "LISTING_DESC"):
+        owner = db.execute(select(Listing.sellerId).where(Listing.id == target_id)).scalar_one_or_none()
+    elif target_type == "MESSAGE":
+        owner = db.execute(select(Message.senderId).where(Message.id == target_id)).scalar_one_or_none()
+    elif target_type == "AVATAR":
+        owner = db.execute(select(User.id).where(User.id == target_id)).scalar_one_or_none()
+    else:
+        raise ApiError(400, "Loại nội dung báo cáo chưa được hỗ trợ")
+    if owner is None:
+        raise ApiError(404, "Không tìm thấy nội dung bị báo cáo")
+    return owner
+
+
 @router.post("", status_code=201)
 def create_report(
     payload: ReportIn,
     user: CurrentUser = Depends(account_limit("CREATE_REPORT", 10, 86_400_000)),
     db: Session = Depends(get_db),
 ):
-    # 1. Validate SHOP/USER reports
+    if payload.targetType in ("SHOP", "USER") and payload.targetId == user.id:
+        raise ApiError(400, "Không thể tự báo cáo chính mình")
+
+    owner_id = _content_owner(db, payload.targetType, payload.targetId)
+    if owner_id == user.id:
+        raise ApiError(400, "Không thể tự báo cáo chính mình")
+
+    # 1. Validate + deduplication cho shop/người dùng
     if payload.targetType in ("SHOP", "USER"):
-        if payload.targetUserId != payload.targetId:
-            raise ApiError(400, "targetUserId phải trùng targetId với báo cáo shop/người dùng")
-        if payload.targetId == user.id:
-            raise ApiError(400, "Không thể tự báo cáo chính mình")
-        
         target = db.execute(select(User.id, User.status).where(User.id == payload.targetId)).first()
-        if target is None:
-            raise ApiError(404, "Không tìm thấy người dùng bị báo cáo")
         if target.status != "ACTIVE":
             raise ApiError(400, "Không thể báo cáo tài khoản đang bị khóa")
 
@@ -102,8 +119,10 @@ def create_report(
         if duplicate is not None:
             raise ApiError(409, "Bạn đã báo cáo mục này trong 24 giờ qua")
 
-    # Create the report
-    report = Report(**payload.model_dump(), reporterId=user.id, updatedAt=now())
+    # Create the report — chủ nội dung lấy từ DB, bỏ qua targetUserId của client
+    data = payload.model_dump()
+    data["targetUserId"] = owner_id
+    report = Report(**data, reporterId=user.id, updatedAt=now())
     db.add(report)
     db.flush()
 
