@@ -240,7 +240,7 @@ def update_me(
 ):
     row = db.execute(select(User).where(User.id == user.id)).scalar_one()
     changes = payload.model_dump(exclude_unset=True)
-    if changes.get("dateOfBirth"):
+    if changes.get("dateOfBirth") is not None:
         changes["dateOfBirth"] = _js_date(changes["dateOfBirth"])
 
     for field, value in changes.items():

@@ -132,3 +132,14 @@ def test_trang_ca_nhan_khong_ton_tai(client):
     response = client.get("/api/v1/users/99999999")
     assert response.status_code == 404
     assert response.json() == {"message": "Không tìm thấy người dùng"}
+
+
+def test_ngay_sinh_rong_bi_tu_choi(make_user, client):
+    user = make_user()
+    response = client.patch(
+        "/api/v1/users/me",
+        headers=user["headers"],
+        json={"dateOfBirth": ""},
+    )
+    assert response.status_code == 400
+    assert response.json() == {"message": "Ngày sinh không hợp lệ"}
