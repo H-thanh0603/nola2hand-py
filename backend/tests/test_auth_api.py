@@ -107,7 +107,17 @@ def test_me_khong_lo_hash_va_co_vi(client, account):
     response = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     body = response.json()
-    for secret in ("passwordHash", "passwordResetTokenHash", "emailVerificationTokenHash"):
+    for secret in (
+        "passwordHash",
+        "passwordResetTokenHash",
+        "emailVerificationTokenHash",
+        "emailOtpHash",
+        "passwordOtpHash",
+        "emailOtpAttempts",
+        "passwordOtpAttempts",
+        "sessionVersion",
+        "googleId",
+    ):
         assert secret not in body
     assert body["roles"] == ["BUYER"]
     assert body["wallet"] == {"balance": 0, "pendingBalance": 0}

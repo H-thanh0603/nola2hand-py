@@ -12,24 +12,14 @@ from ..deps import CurrentUser, current_user
 from ..errors import ApiError
 from ..models import Address, Listing, Review, Role, SellerProfile, User, UserRole
 from ..pagination import paged_result, paginate
-from ..serialize import to_dict
+from ..serialize import public_user, to_dict
 from ..utils import now
 from ..validators import phone_vn
 
 router = APIRouter()
 
-# Prisma không trả các cột này ra JSON (src/routes/users.js:19).
-SECRET_FIELDS = (
-    "passwordHash",
-    "passwordResetTokenHash",
-    "passwordResetExpiresAt",
-    "emailVerificationTokenHash",
-    "emailVerificationExpiresAt",
-)
-
-
 def _safe_user(row: User) -> dict:
-    return to_dict(row, exclude=SECRET_FIELDS)
+    return public_user(row)
 
 
 def _avatar_url(value: str) -> str:

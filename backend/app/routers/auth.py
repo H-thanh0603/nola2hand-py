@@ -17,7 +17,7 @@ from ..errors import ApiError
 from ..limits import MemoryLimiter, mail_limit
 from ..models import Role, SellerProfile, User, UserRole, Wallet
 from ..security import create_access_token, hash_password, verify_password
-from ..serialize import to_dict
+from ..serialize import public_user, to_dict
 from ..services.mail import email_mode, send_account_email
 from ..utils import now
 from ..validators import clean_email, password, phone_vn
@@ -395,10 +395,7 @@ def me(user: CurrentUser = Depends(current_user), db: Session = Depends(get_db))
     profile = db.execute(select(SellerProfile).where(SellerProfile.userId == user.id)).scalar_one_or_none()
     wallet = db.execute(select(Wallet.balance, Wallet.pendingBalance).where(Wallet.userId == user.id)).first()
 
-    # Prisma trả toàn bộ cột trừ các cột bí mật (src/routes/auth.js:207).
-    safe = to_dict(row, exclude=("passwordHash", "passwordResetTokenHash", "passwordResetExpiresAt"))
-    safe.pop("emailVerificationTokenHash", None)
-    safe.pop("emailVerificationExpiresAt", None)
+    safe = public_user(row)
     safe["roles"] = _roles_of(db, user.id)
     safe["sellerProfile"] = to_dict(profile) if profile else None
     safe["wallet"] = {"balance": wallet.balance, "pendingBalance": wallet.pendingBalance} if wallet else None

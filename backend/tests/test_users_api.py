@@ -18,7 +18,16 @@ def test_ho_so_day_du(make_user, client):
     assert body["roles"] == ["BUYER"]
     assert body["sellerProfile"] is None
     assert body["addresses"] == []
-    assert "passwordHash" not in body
+    for secret in (
+        "passwordHash",
+        "emailOtpHash",
+        "passwordOtpHash",
+        "emailOtpAttempts",
+        "passwordOtpAttempts",
+        "sessionVersion",
+        "googleId",
+    ):
+        assert secret not in body
 
 
 def test_cap_nhat_ho_so(make_user, client):
