@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
-
+from ..services.search_engine import smart_match
 from ..db import get_db
 from ..deps import CurrentUser, bearer_token, current_user, require_role, verified_account
 from ..errors import ApiError
@@ -332,8 +332,53 @@ def list_listings(
 ):
     filters.check_range()
     page = paginate({"page": filters.page, "limit": filters.limit})
-    conditions = listing_conditions(filters)
 
+    if filters.q:
+        # Lọc theo các điều kiện cứng (danh mục, giá, thành phố...) trước, sau đó chấm điểm thông minh
+        non_text_filters = filters.model_copy(update={"q": None})
+        base_conditions = listing_conditions(non_text_filters)
+        candidates = db.execute(
+            select(Listing)
+            .where(*base_conditions)
+            .order_by(*_listing_order(filters.sort))
+        ).scalars().all()
+
+        scored: list[tuple[float, Listing]] = []
+        for item in candidates:
+            score = smart_match(filters.q, item.title, item.description)
+            if score >= 40.0:
+                scored.append((score, item))
+
+        if filters.sort is None:
+            scored.sort(key=lambda pair: (-pair[0], -(pair[1].boostedUntil.timestamp() if pair[1].boostedUntil else 0), -pair[1].id))
+
+        matched = [item for _, item in scored]
+        total = len(matched)
+        page_items = matched[page["skip"] : page["skip"] + page["limit"]]
+        result = paged_result(serialize_listings(db, page_items), total, page["page"], page["limit"])
+
+        # Nếu không tìm thấy sản phẩm nào khớp -> gợi ý các sản phẩm tương tự / nổi bật
+        if total == 0:
+            fallback_conditions = [
+                Listing.status == "ACTIVE",
+                Listing.sellerId.in_(select(User.id).where(User.status == "ACTIVE")),
+            ]
+            if filters.categoryId:
+                fallback_conditions.append(Listing.categoryId == filters.categoryId)
+            fallback = db.execute(
+                select(Listing)
+                .where(*fallback_conditions)
+                .order_by(Listing.boostedUntil.desc(), Listing.views.desc(), Listing.createdAt.desc())
+                .limit(8)
+            ).scalars().all()
+            result["noExactMatch"] = True
+            result["suggestions"] = serialize_listings(db, fallback)
+        else:
+            result["noExactMatch"] = False
+            result["suggestions"] = []
+        return result
+
+    conditions = listing_conditions(filters)
     listings = db.execute(
         select(Listing)
         .where(*conditions)
@@ -342,8 +387,10 @@ def list_listings(
         .limit(page["limit"])
     ).scalars().all()
     total = db.execute(select(func.count()).select_from(Listing).where(*conditions)).scalar_one()
-    return paged_result(serialize_listings(db, listings), total, page["page"], page["limit"])
-
+    result = paged_result(serialize_listings(db, listings), total, page["page"], page["limit"])
+    result["noExactMatch"] = False
+    result["suggestions"] = []
+    return result
 
 @router.get("/recommended")
 def recommended(request: Request, db: Session = Depends(get_db)):
