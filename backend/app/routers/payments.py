@@ -4,6 +4,9 @@ Tiền VNPay luôn vào ví trước (TOPUP) rồi mới chuyển vào ký quỹ
 transaction. Nếu đơn đã hết hạn/đổi trạng thái khi tiền về, phần ký quỹ bị
 huỷ nhưng tiền vẫn nằm trong ví — không bao giờ mất tiền của khách.
 """
+import ipaddress
+import logging
+import re
 import uuid
 from datetime import timedelta
 from typing import Literal
@@ -30,6 +33,7 @@ from ..services.payments import vnpay
 from ..utils import apply_wallet, notify, now, vnd
 
 router = APIRouter()
+logger = logging.getLogger("uvicorn.error")
 
 PAYMENT_TTL = timedelta(minutes=15)
 
@@ -42,10 +46,21 @@ class VnpayIn(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
+    """vnp_IpAddr dài 7-45 ký tự: `::1` (localhost IPv6) bị VNPay từ chối."""
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "127.0.0.1"
+    raw = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "")
+    try:
+        ip = ipaddress.ip_address(raw)
+    except ValueError:
+        return "127.0.0.1"
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return "127.0.0.1" if ip.is_loopback else str(ip)
+
+
+def _order_info(text: str) -> str:
+    """VNPay chỉ nhận tiếng Việt không dấu, không ký tự đặc biệt."""
+    return re.sub(r"[^A-Za-z0-9 ]", "", text)[:255]
 
 
 @router.get("/config")
@@ -70,7 +85,7 @@ def create_vnpay_payment(
         if payload.amount is None:
             raise ApiError(400, "Cần nhập số tiền nạp")
         amount = payload.amount
-        info = f"Nap vi Nola2Hand {vnd(amount)} VND"
+        info = f"Nap vi Nola2Hand {amount} VND"
     else:
         if payload.orderId is None:
             raise ApiError(400, "Thiếu mã đơn hàng")
@@ -102,7 +117,7 @@ def create_vnpay_payment(
     url = vnpay.payment_url(
         txn_ref=intent.txnRef,
         amount=amount,
-        order_info=info,
+        order_info=_order_info(info),
         ip_addr=_client_ip(request),
         created_at=created_at,
         expires_at=expires_at,
@@ -179,8 +194,10 @@ def vnpay_ipn(request: Request, db: Session = Depends(get_db)):
     try:
         code, message, _ = settle_vnpay(db, dict(request.query_params))
     except Exception:
+        # VNPay luôn cần JSON RspCode; 99 khiến VNPay gửi lại IPN sau.
+        logger.exception("VNPay IPN")
         db.rollback()
-        raise
+        return {"RspCode": "99", "Message": "Unknown error"}
     return {"RspCode": code, "Message": message}
 
 

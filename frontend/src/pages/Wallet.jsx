@@ -330,7 +330,7 @@ function TopupModal({ onDone }) {
   const toast = useToast();
   const [amount, setAmount] = useState(100000);
   const [busy, setBusy] = useState(false);
-  const { data: config } = useAsync(() => api('/payments/config', { auth: false }), []);
+  const { data: config, loading: configLoading } = useAsync(() => api('/payments/config', { auth: false }), []);
 
   async function submit(event) {
     event.preventDefault();
@@ -371,7 +371,7 @@ function TopupModal({ onDone }) {
           onChange={(event) => setAmount(event.target.value)}
         />
       </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || !config}>
+      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || configLoading}>
         {busy ? 'Đang xử lý...' : config?.vnpay ? 'Thanh toán qua VNPay' : 'Nạp tiền (demo)'}
       </button>
       <p className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>

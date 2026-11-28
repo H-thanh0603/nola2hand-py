@@ -60,7 +60,33 @@ def test_url_thanh_toan_ky_dung(client, make_user):
     assert query["vnp_Amount"] == "15000000"
     assert query["vnp_TmnCode"] == TMN and query["vnp_BankCode"] == "VNBANK"
     assert query["vnp_ReturnUrl"].endswith("/payment/vnpay-return")
+    assert query["vnp_OrderInfo"] == "Nap vi Nola2Hand 150000 VND"
+    assert 7 <= len(query["vnp_IpAddr"]) <= 45
     assert vnpay.verify(query)
+
+
+def test_order_info_va_ip_dung_quy_dinh_vnpay(client, make_user):
+    seller, buyer = make_user(["SELLER"], verified=True), make_user(verified=True)
+    order = _order(client, buyer, _listing(client, seller)["id"])
+    response = client.post(
+        "/api/v1/payments/vnpay",
+        headers={**buyer["headers"], "X-Forwarded-For": "::1"},
+        json={"purpose": "DEPOSIT", "orderId": order["id"]},
+    )
+    query = dict(parse_qsl(urlsplit(response.json()["paymentUrl"]).query))
+    assert query["vnp_IpAddr"] == "127.0.0.1"
+    assert query["vnp_OrderInfo"] == "Dat coc don " + order["code"].replace("-", "")
+
+
+def test_ipn_loi_bat_ngo_tra_rspcode_99(client, make_user, monkeypatch):
+    import app.routers.payments as payments
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(payments, "settle_vnpay", boom)
+    response = client.get("/api/v1/payments/vnpay/ipn", params={"vnp_SecureHash": "x"})
+    assert response.status_code == 200 and response.json()["RspCode"] == "99"
 
 
 def test_nap_vi_ipn_cong_tien_dung_mot_lan(client, make_user):
