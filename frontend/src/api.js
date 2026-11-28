@@ -63,3 +63,9 @@ export async function uploadFile(file, purpose = 'PRODUCT') {
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Tạo giao dịch VNPay rồi chuyển trình duyệt sang cổng thanh toán. */
+export async function payWithVnpay(body) {
+  const { paymentUrl } = await api('/payments/vnpay', { method: 'POST', body });
+  window.location.assign(paymentUrl);
+}

@@ -24,7 +24,7 @@ function CheckoutForm({ cart, promo, onDone }) {
     phone: user?.phone || '',
     address: '',
     note: '',
-    paymentMethod: 'MOMO_QR',
+    paymentMethod: 'VNPAY',
   });
   const [busy, setBusy] = useState(false);
 
@@ -103,7 +103,7 @@ function CheckoutForm({ cart, promo, onDone }) {
       <div className="form-row">
         <label className="lbl">Thanh toán cọc qua</label>
         <select className="input" value={form.paymentMethod} onChange={set('paymentMethod')}>
-          <option value="MOMO_QR">📷 MoMo / VietQR (demo)</option>
+          <option value="VNPAY">💳 VNPay</option>
           <option value="SAFEPAY_WALLET">👛 Ví SafePay</option>
           <option value="BANK_TRANSFER">🏦 Chuyển khoản</option>
         </select>

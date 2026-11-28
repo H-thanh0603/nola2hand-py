@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, payWithVnpay } from '../api';
 import { useSession } from '../session';
 import {
   ErrorState,
@@ -330,12 +330,17 @@ function TopupModal({ onDone }) {
   const toast = useToast();
   const [amount, setAmount] = useState(100000);
   const [busy, setBusy] = useState(false);
+  const { data: config } = useAsync(() => api('/payments/config', { auth: false }), []);
 
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     try {
+      if (config?.vnpay) {
+        await payWithVnpay({ purpose: 'TOPUP', amount: +amount });
+        return;
+      }
       const result = await api('/wallet/topup', {
         method: 'POST',
         body: { amount: +amount, method: 'MOMO_QR' },
@@ -366,11 +371,13 @@ function TopupModal({ onDone }) {
           onChange={(event) => setAmount(event.target.value)}
         />
       </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
-        {busy ? 'Đang nạp...' : 'Nạp tiền'}
+      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || !config}>
+        {busy ? 'Đang xử lý...' : config?.vnpay ? 'Thanh toán qua VNPay' : 'Nạp tiền (demo)'}
       </button>
       <p className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>
-        Demo: tiền được cộng ngay. Thực tế sẽ qua cổng thanh toán.
+        {config?.vnpay
+          ? 'Bạn sẽ được chuyển sang cổng VNPay (QR, thẻ ATM, thẻ quốc tế). Tiền vào ví ngay khi VNPay xác nhận.'
+          : 'Demo: tiền được cộng ngay. Cổng VNPay chưa được cấu hình.'}
       </p>
     </form>
   );

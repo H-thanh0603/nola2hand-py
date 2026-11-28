@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     ai_review_analysis: bool = False
     video_agent_url: str = "http://127.0.0.1:48910"
     video_agent_enabled: bool = False
+    vnpay_tmn_code: str = ""
+    vnpay_hash_secret: str = ""
+    vnpay_url: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+    vnpay_return_url: str = ""
 
     @field_validator("database_url")
     @classmethod
@@ -31,6 +35,10 @@ class Settings(BaseSettings):
         parts = urlsplit(value)
         query = [(k, v) for k, v in parse_qsl(parts.query) if k != "schema"]
         return urlunsplit(parts._replace(query=urlencode(query)))
+
+    @property
+    def vnpay_enabled(self) -> bool:
+        return bool(self.vnpay_tmn_code and self.vnpay_hash_secret)
 
     @property
     def is_development(self) -> bool:

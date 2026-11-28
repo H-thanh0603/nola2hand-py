@@ -31,6 +31,7 @@ from .routers import listings as listings_router
 from .routers import notifications as notifications_router
 from .routers import offers as offers_router
 from .routers import orders as orders_router
+from .routers import payments as payments_router
 from .routers import posts as posts_router
 from .routers import promos as promos_router
 from .routers import reports as reports_router
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
     app.include_router(cart_router.router, prefix="/api/v1/cart")
     app.include_router(escrow_router.router, prefix="/api/v1/escrow")
     app.include_router(wallet_router.router, prefix="/api/v1/wallet")
+    app.include_router(payments_router.router, prefix="/api/v1/payments")
     app.include_router(finance_router.router, prefix="/api/v1/admin/finance")
     app.include_router(returns_router.router, prefix="/api/v1/returns")
     app.include_router(disputes_router.router, prefix="/api/v1/disputes")

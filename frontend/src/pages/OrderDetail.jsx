@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { api, uploadFile } from '../api';
+import { api, payWithVnpay, uploadFile } from '../api';
 import { ESCROW_STATUS_NAMES, ORDER_ST, WORKFLOW_LABELS } from '../constants';
 import { useSession } from '../session';
 import {
@@ -88,12 +88,18 @@ function DepositForm({ order, onDone }) {
   const { closeModal } = useModal();
   const min = Math.ceil(order.totalAmount * 0.1);
   const [amount, setAmount] = useState(Math.ceil(order.totalAmount * 0.2));
+  const [method, setMethod] = useState('SAFEPAY_WALLET');
   const [busy, setBusy] = useState(false);
+  const { data: config } = useAsync(() => api('/payments/config', { auth: false }), []);
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     try {
+      if (method === 'VNPAY') {
+        await payWithVnpay({ purpose: 'DEPOSIT', orderId: order.id, amount: Number(amount) });
+        return;
+      }
       await api(`/escrow/orders/${order.id}/deposit`, {
         method: 'POST',
         body: { amount: Number(amount), paymentMethod: 'SAFEPAY_WALLET' },
@@ -128,12 +134,15 @@ function DepositForm({ order, onDone }) {
       </div>
       <div className="form-row">
         <label className="lbl">Phương thức</label>
-        <select className="input" value="SAFEPAY_WALLET" disabled>
+        <select className="input" value={method} onChange={(event) => setMethod(event.target.value)}>
           <option value="SAFEPAY_WALLET">👛 Ví SafePay</option>
+          {config?.vnpay && <option value="VNPAY">💳 VNPay (QR, ATM, thẻ quốc tế)</option>}
         </select>
-        <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-          MoMo, VietQR và chuyển khoản sẽ mở khi có webhook xác minh thanh toán.
-        </p>
+        {method === 'VNPAY' && (
+          <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+            Bạn sẽ được chuyển sang VNPay. Nếu đơn hết hạn giữ món trước khi tiền về, tiền được trả vào ví SafePay.
+          </p>
+        )}
       </div>
       <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
         {busy ? 'Đang xử lý...' : 'Xác nhận đặt cọc'}
@@ -371,6 +380,7 @@ function OrderDetailInner() {
   const { openModal } = useModal();
   const [busy, setBusy] = useState('');
   const { data: order, loading, error, reload } = useAsync(() => api('/orders/' + id), [id]);
+  const { data: paymentConfig } = useAsync(() => api('/payments/config', { auth: false }), []);
 
   async function changeStatus(to, extra = {}) {
     const body = { to, ...extra };
@@ -401,6 +411,16 @@ function OrderDetailInner() {
     } catch (actionError) {
       toast(actionError.message, 'err');
     } finally {
+      setBusy('');
+    }
+  }
+
+  async function payRemainderVnpay() {
+    setBusy('remainder');
+    try {
+      await payWithVnpay({ purpose: 'REMAINDER', orderId: order.id });
+    } catch (actionError) {
+      toast(actionError.message, 'err');
       setBusy('');
     }
   }
@@ -455,6 +475,19 @@ function OrderDetailInner() {
         Thanh toán còn lại qua ví: {fmtVND(order.remainingAmount)}
       </button>,
     );
+    if (paymentConfig?.vnpay) {
+      actions.push(
+        <button
+          key="remainder-vnpay"
+          className="btn btn-line"
+          style={{ width: '100%', marginBottom: 10 }}
+          disabled={disabled}
+          onClick={payRemainderVnpay}
+        >
+          Thanh toán còn lại qua VNPay: {fmtVND(order.remainingAmount)}
+        </button>,
+      );
+    }
   }
   if (isSeller && order.status === 'DELIVERED' && order.settlementMethod === 'COD' && order.remainingAmount > 0) {
     actions.push(

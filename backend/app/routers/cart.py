@@ -30,7 +30,7 @@ class CheckoutIn(BaseModel):
     shipPhone: str
     shipAddress: str
     note: str | None = None
-    paymentMethod: Literal["MOMO_QR", "SAFEPAY_WALLET", "BANK_TRANSFER", "NAPAS", "COD"] = "MOMO_QR"
+    paymentMethod: Literal["MOMO_QR", "VNPAY", "SAFEPAY_WALLET", "BANK_TRANSFER", "NAPAS", "COD"] = "MOMO_QR"
 
     @field_validator("shipName")
     @classmethod

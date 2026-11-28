@@ -149,7 +149,7 @@ Ký hiệu: ✅ có và dùng được; ⚠️ có nhưng cần cấu hình ho�
 | 5 | Xem chi tiết sản phẩm | ✅ | Ảnh, mô tả, thông số, người bán, đánh giá, tin liên quan |
 | 6 | Quản lý giỏ hàng | ⚠️ | Thêm/xoá/xoá tất cả. Mỗi tin là 1 dòng, không có số lượng (schema cũ không có cột quantity) |
 | 7 | Đặt hàng | ✅ | Tạo đơn, địa chỉ, COD/ví, cọc SafePay |
-| 8 | Thanh toán trực tuyến | ⚠️ | Có ví nội bộ + nạp demo. Chưa tích hợp cổng thật (MoMo/VNPay/webhook) |
+| 8 | Thanh toán trực tuyến | ✅ | VNPay (sandbox) cho nạp ví, đặt cọc, trả phần còn lại: `PaymentIntent` + IPN/ReturnURL ký HMAC-SHA512, idempotent. Chưa có hoàn tiền qua API VNPay (hoàn về ví) |
 | 9 | Lịch sử mua hàng | ✅ | Đơn mua, đơn bán, chi tiết, timeline, trạng thái |
 | 10 | Biểu đồ cột theo khoảng thời gian | ✅ | Admin tài chính và seller, chọn `from`/`to` |
 | 11 | Biểu đồ tròn | ✅ | Admin: trạng thái đơn |

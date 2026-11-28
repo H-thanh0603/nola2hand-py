@@ -20,6 +20,7 @@ import Cart from './pages/Cart';
 import Returns from './pages/Returns';
 import { Seller, SellerEdit } from './pages/Seller';
 import Admin from './pages/Admin';
+import PaymentReturn from './pages/PaymentReturn';
 
 export default function App() {
   return (
@@ -50,6 +51,7 @@ export default function App() {
         <Route path="orders" element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="cart" element={<Cart />} />
+        <Route path="payment/vnpay-return" element={<PaymentReturn />} />
         <Route path="returns" element={<Returns />} />
         <Route path="saved-searches" element={<SavedSearches />} />
 

@@ -27,6 +27,7 @@ from app.models import (
     Notification,
     Order,
     OrderTimeline,
+    PaymentIntent,
     Post,
     PriceHistory,
     PriceOffer,
@@ -177,6 +178,7 @@ def make_user(client):
                 | Review.revieweeId.in_(created)
             )
         )
+        db.execute(delete(PaymentIntent).where(PaymentIntent.userId.in_(created)))
         db.execute(delete(Escrow).where(Escrow.orderId.in_(order_ids)))
         db.execute(delete(OrderTimeline).where(OrderTimeline.orderId.in_(order_ids)))
         db.execute(

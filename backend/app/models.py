@@ -518,3 +518,4 @@ class WithdrawalRequest(Base):
 
 # Model thêm tay (không sinh từ Prisma) — import để Alembic và Base.metadata thấy.
 from .models_video import VideoJob  # noqa: E402,F401
+from .models_payment import PaymentIntent  # noqa: E402,F401
