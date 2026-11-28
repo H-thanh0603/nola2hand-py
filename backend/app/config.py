@@ -1,7 +1,7 @@
 """Cấu hình đọc từ .env — dùng chung biến với bản Node."""
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     port: int = 4000
     node_env: str = "development"
     client_url: str = "http://localhost:5173"
+    cors_origins: str = ""
     app_url: str = "http://localhost:4000"
     resend_api_key: str = ""
     mail_from: str = ""
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     ai_review_analysis: bool = False
     video_agent_url: str = "http://127.0.0.1:48910"
     video_agent_enabled: bool = False
+    enable_fake_topup: bool = False
+    trust_proxy_headers: bool = False
     vnpay_tmn_code: str = ""
     vnpay_hash_secret: str = ""
     vnpay_url: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
@@ -37,12 +40,29 @@ class Settings(BaseSettings):
         return urlunsplit(parts._replace(query=urlencode(query)))
 
     @property
+    def allowed_origins(self) -> list[str]:
+        if self.cors_origins.strip():
+            return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+        return [self.client_url, self.app_url]
+
+    @property
     def vnpay_enabled(self) -> bool:
         return bool(self.vnpay_tmn_code and self.vnpay_hash_secret)
 
     @property
     def is_development(self) -> bool:
         return self.node_env != "production"
+
+    @model_validator(mode="after")
+    def _production_safety(self):
+        if self.node_env != "production":
+            return self
+        weak = {"dev-only-secret", "thay-bang-chuoi-bi-mat-cua-ban", ""}
+        if self.jwt_secret in weak or len(self.jwt_secret) < 32:
+            raise ValueError("JWT_SECRET phải là chuỗi bí mật riêng, dài ít nhất 32 ký tự khi NODE_ENV=production")
+        if self.enable_fake_topup:
+            raise ValueError("Không được bật ENABLE_FAKE_TOPUP khi NODE_ENV=production")
+        return self
 
 
 settings = Settings()

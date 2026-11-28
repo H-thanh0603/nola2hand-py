@@ -143,7 +143,9 @@ def create_single_order(
     discount = 0
     promo = None
     if promo_code:
-        promo = db.execute(select(Promo).where(Promo.code == promo_code)).scalar_one_or_none()
+        promo = db.execute(
+            select(Promo).where(Promo.code == promo_code).with_for_update()
+        ).scalar_one_or_none()
         moment = now()
         if (
             promo is None
@@ -154,6 +156,11 @@ def create_single_order(
             raise ApiError(400, "Mã khuyến mãi không hợp lệ")
         if promo.usageLimit and promo.usedCount >= promo.usageLimit:
             raise ApiError(400, "Mã đã hết lượt sử dụng")
+        used_before = db.execute(
+            select(PromoUsage.id).where(PromoUsage.promoId == promo.id, PromoUsage.userId == buyer_id)
+        ).scalar_one_or_none()
+        if used_before is not None:
+            raise ApiError(400, "Bạn đã dùng mã này")
         if price_agreed < promo.minOrder:
             raise ApiError(400, f"Đơn tối thiểu {vnd(promo.minOrder)}đ")
         if promo.discountType == "PERCENT":
@@ -185,7 +192,7 @@ def create_single_order(
         raise ApiError(409, "Sản phẩm vừa được người khác đặt, vui lòng chọn tin khác")
 
     order = Order(
-        code=gen_order_code(),
+        code=gen_order_code(db),
         buyerId=buyer_id,
         sellerId=listing.sellerId,
         listingId=listing.id,

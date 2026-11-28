@@ -18,7 +18,16 @@ def test_ho_so_day_du(make_user, client):
     assert body["roles"] == ["BUYER"]
     assert body["sellerProfile"] is None
     assert body["addresses"] == []
-    assert "passwordHash" not in body
+    for secret in (
+        "passwordHash",
+        "emailOtpHash",
+        "passwordOtpHash",
+        "emailOtpAttempts",
+        "passwordOtpAttempts",
+        "sessionVersion",
+        "googleId",
+    ):
+        assert secret not in body
 
 
 def test_cap_nhat_ho_so(make_user, client):
@@ -123,3 +132,14 @@ def test_trang_ca_nhan_khong_ton_tai(client):
     response = client.get("/api/v1/users/99999999")
     assert response.status_code == 404
     assert response.json() == {"message": "Không tìm thấy người dùng"}
+
+
+def test_ngay_sinh_rong_bi_tu_choi(make_user, client):
+    user = make_user()
+    response = client.patch(
+        "/api/v1/users/me",
+        headers=user["headers"],
+        json={"dateOfBirth": ""},
+    )
+    assert response.status_code == 400
+    assert response.json() == {"message": "Ngày sinh không hợp lệ"}

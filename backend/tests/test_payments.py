@@ -65,7 +65,8 @@ def test_url_thanh_toan_ky_dung(client, make_user):
     assert vnpay.verify(query)
 
 
-def test_order_info_va_ip_dung_quy_dinh_vnpay(client, make_user):
+def test_order_info_va_ip_dung_quy_dinh_vnpay(client, make_user, monkeypatch):
+    monkeypatch.setattr(settings, "trust_proxy_headers", True)
     seller, buyer = make_user(["SELLER"], verified=True), make_user(verified=True)
     order = _order(client, buyer, _listing(client, seller)["id"])
     response = client.post(

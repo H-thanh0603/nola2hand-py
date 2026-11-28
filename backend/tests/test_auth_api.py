@@ -11,12 +11,15 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from datetime import timedelta
+
+from sqlalchemy import delete, select, update
 
 from app.config import settings
 from app.db import SessionLocal
 from app.main import create_app
 from app.models import ActionQuota, User, UserRole, Wallet
+from app.utils import now
 
 MAIL_DIR = Path(__file__).resolve().parents[1] / ".local" / "mail"
 
@@ -107,7 +110,17 @@ def test_me_khong_lo_hash_va_co_vi(client, account):
     response = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     body = response.json()
-    for secret in ("passwordHash", "passwordResetTokenHash", "emailVerificationTokenHash"):
+    for secret in (
+        "passwordHash",
+        "passwordResetTokenHash",
+        "emailVerificationTokenHash",
+        "emailOtpHash",
+        "passwordOtpHash",
+        "emailOtpAttempts",
+        "passwordOtpAttempts",
+        "sessionVersion",
+        "googleId",
+    ):
         assert secret not in body
     assert body["roles"] == ["BUYER"]
     assert body["wallet"] == {"balance": 0, "pendingBalance": 0}
@@ -199,3 +212,36 @@ def test_dang_nhap_lien_tuc_khong_bi_chan(client, account):
     for _ in range(5):
         assert _login(client, account).status_code == 200
     assert time.time() - start < 30
+
+
+def test_ban_7_ngay_tu_het_han_con_ban_vinh_vien_thi_khong(client, account):
+    _register(client, account)
+    credentials = {"email": account["email"], "password": account["password"]}
+    with SessionLocal() as db:
+        db.execute(
+            update(User)
+            .where(User.email == account["email"])
+            .values(
+                status="BANNED",
+                banReason="Vi phạm (khóa 7 ngày)",
+                bannedAt=now() - timedelta(days=8),
+            )
+        )
+        db.commit()
+
+    assert client.post("/api/v1/auth/login", json=credentials).status_code == 200
+    with SessionLocal() as db:
+        assert db.execute(select(User.status).where(User.email == account["email"])).scalar_one() == "ACTIVE"
+
+    with SessionLocal() as db:
+        db.execute(
+            update(User)
+            .where(User.email == account["email"])
+            .values(
+                status="BANNED",
+                banReason="Vi phạm (khóa vĩnh viễn)",
+                bannedAt=now() - timedelta(days=8),
+            )
+        )
+        db.commit()
+    assert client.post("/api/v1/auth/login", json=credentials).status_code == 403

@@ -83,10 +83,10 @@ def create_app() -> FastAPI:
     app.add_exception_handler(IntegrityError, integrity_handler)
     app.add_exception_handler(Exception, unhandled_handler)
 
-    # Bản Node để origin: true (cho mọi origin) nên frontend React ở cổng 5173 gọi được.
+    # Chỉ mở cho frontend đã cấu hình; bản Node cũ mở mọi origin.
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=".*",
+        allow_origins=settings.allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

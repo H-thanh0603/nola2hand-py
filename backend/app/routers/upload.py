@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import CurrentUser, current_user
 from ..errors import ApiError
-from ..limits import MemoryLimiter
+from ..limits import MemoryLimiter, client_ip
 from ..quota import account_limit
 from ..services.evidence import EVIDENCE_DIR, NAME_RE, may_read_evidence, origin
 
@@ -32,7 +32,7 @@ upload_limiter = MemoryLimiter(50, 60 * 60 * 1000, "Too many requests, please tr
 
 
 def upload_rate_limit(request: Request) -> None:
-    upload_limiter.check(request.client.host if request.client else "unknown")
+    upload_limiter.check(client_ip(request))
 
 
 class UploadIn(BaseModel):

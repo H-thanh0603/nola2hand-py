@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .errors import ApiError
+from .services.bans import lift_expired_ban
 from .models import Role, User, UserRole
 from .security import TokenError, decode_access_token
 
@@ -47,7 +48,13 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> CurrentUser
             raise ApiError(401, "Token không dùng để đăng nhập") from exc
         raise ApiError(401, "Token không hợp lệ hoặc đã hết hạn") from exc
 
-    user, roles = _user_and_roles(db, int(payload["sub"]))
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ApiError(401, "Token không hợp lệ hoặc đã hết hạn") from exc
+    user, roles = _user_and_roles(db, user_id)
+    if user is not None:
+        lift_expired_ban(db, user)
     if user is None or user.status != "ACTIVE":
         raise ApiError(401, "Tài khoản không còn hiệu lực")
     if (payload.get("sessionVersion") or 0) != (user.sessionVersion or 0):

@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..limits import MemoryLimiter
+from ..limits import MemoryLimiter, client_ip
 from ..models import Category, Listing, ListingImage
 from ..serialize import to_dict
 from ..services.assistant_search import local_search
@@ -16,7 +16,7 @@ router = APIRouter()
 assistant_limiter = MemoryLimiter(10, 60_000, "Too many requests, please try again later.")
 
 def assistant_rate_limit(request: Request) -> None:
-    assistant_limiter.check(request.client.host if request.client else "unknown")
+    assistant_limiter.check(client_ip(request))
 
 class AssistantIn(BaseModel):
     message: str

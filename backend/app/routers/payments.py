@@ -20,6 +20,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import CurrentUser, current_user
 from ..errors import ApiError
+from ..limits import client_ip
 from ..models import Order, PaymentIntent
 from ..serialize import to_dict
 from ..services.escrow import (
@@ -47,10 +48,8 @@ class VnpayIn(BaseModel):
 
 def _client_ip(request: Request) -> str:
     """vnp_IpAddr dài 7-45 ký tự: `::1` (localhost IPv6) bị VNPay từ chối."""
-    forwarded = request.headers.get("x-forwarded-for")
-    raw = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "")
     try:
-        ip = ipaddress.ip_address(raw)
+        ip = ipaddress.ip_address(client_ip(request))
     except ValueError:
         return "127.0.0.1"
     if ip.version == 6 and ip.ipv4_mapped:
@@ -65,7 +64,7 @@ def _order_info(text: str) -> str:
 
 @router.get("/config")
 def payment_config():
-    return {"vnpay": settings.vnpay_enabled, "demoTopup": settings.node_env != "production"}
+    return {"vnpay": settings.vnpay_enabled, "demoTopup": settings.enable_fake_topup}
 
 
 @router.post("/vnpay", status_code=201)

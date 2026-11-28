@@ -49,7 +49,5 @@ async def integrity_handler(_request: Request, exc: IntegrityError) -> JSONRespo
 
 
 async def unhandled_handler(_request: Request, exc: Exception) -> JSONResponse:
-    # Bản Node trả err.message cho lỗi không lường trước (src/middleware.js:62).
-    # Giữ đúng như vậy để hành vi khớp; thông báo lỗi ghi ra log.
     logging.exception("Lỗi không lường trước")
-    return JSONResponse(status_code=500, content=_body(str(exc) or "Lỗi hệ thống, vui lòng thử lại sau"))
+    return JSONResponse(status_code=500, content=_body("Lỗi hệ thống, vui lòng thử lại sau"))

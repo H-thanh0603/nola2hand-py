@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from fastapi import Request
 
+from .config import settings
 from .errors import ApiError
 
 
@@ -49,12 +50,21 @@ class MemoryLimiter:
             )
 
 
+def client_ip(request: Request) -> str:
+    """IP thật khi chạy sau proxy tin cậy; mặc định dùng socket."""
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 def ip_limit(max_calls: int, window_ms: int, message: str) -> Callable[[Request], None]:
     """Giống rateLimit({windowMs, max}) của express-rate-limit: đếm theo IP."""
     limiter = MemoryLimiter(max_calls, window_ms, message)
 
     def dependency(request: Request) -> None:
-        limiter.check(request.client.host if request.client else "unknown")
+        limiter.check(client_ip(request))
 
     return dependency
 

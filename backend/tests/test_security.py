@@ -84,3 +84,89 @@ def test_doc_thoi_han_token(value, seconds):
 def test_thoi_han_token_sai_thi_bao_loi():
     with pytest.raises(ValueError):
         _expiry_seconds("7 ngày")
+
+
+def test_nap_tien_gia_mac_dinh_tat():
+    from app.config import Settings
+
+    assert Settings.model_fields["enable_fake_topup"].default is False
+
+
+def test_production_tu_choi_jwt_yeu_va_nap_tien_gia():
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            database_url="postgresql://x",
+            node_env="production",
+            jwt_secret="dev-only-secret",
+            enable_fake_topup=False,
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            database_url="postgresql://x",
+            node_env="production",
+            jwt_secret="x" * 40,
+            enable_fake_topup=True,
+        )
+    ok = Settings(
+        _env_file=None,
+        database_url="postgresql://x",
+        node_env="production",
+        jwt_secret="x" * 40,
+    )
+    assert ok.jwt_secret == "x" * 40
+
+
+def _request(headers=None, client=("127.0.0.1", 1234)):
+    from starlette.requests import Request
+
+    return Request(
+        {
+            "type": "http",
+            "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+            "client": client,
+        }
+    )
+
+
+def test_client_ip_tin_proxy_khi_duoc_bat(monkeypatch):
+    from app.limits import client_ip
+
+    request = _request({"X-Forwarded-For": "203.0.113.7, 10.0.0.1"})
+    monkeypatch.setattr(settings, "trust_proxy_headers", True)
+    assert client_ip(request) == "203.0.113.7"
+
+    monkeypatch.setattr(settings, "trust_proxy_headers", False)
+    assert client_ip(request) == "127.0.0.1"
+
+
+def test_cors_chi_mo_origin_da_cau_hinh():
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    client = TestClient(create_app())
+    preflight = {"Access-Control-Request-Method": "GET"}
+    evil = client.options("/api/v1/listings", headers={"Origin": "https://evil.example", **preflight})
+    assert "access-control-allow-origin" not in evil.headers
+
+    good = client.options(
+        "/api/v1/listings", headers={"Origin": "http://localhost:5173", **preflight}
+    )
+    assert good.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_loi_khong_luong_truoc_khong_lo_chi_tiet():
+    import asyncio
+
+    from app.errors import unhandled_handler
+
+    response = asyncio.run(unhandled_handler(None, RuntimeError("mat khau db: secret")))
+    assert response.status_code == 500
+    assert "secret" not in response.body.decode()
+    assert "Lỗi hệ thống" in response.body.decode()
