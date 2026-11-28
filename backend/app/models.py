@@ -324,7 +324,7 @@ class Report(Base):
 
     id: Mapped[Any] = mapped_column(Integer, name="id", primary_key=True, nullable=False)
     reporterId: Mapped[Any] = mapped_column(Integer, name="reporterId", nullable=False)
-    targetType: Mapped[Any] = mapped_column(Enum("COMMENT", "LISTING_DESC", "MESSAGE", "AVATAR", "LISTING", name="ReportTargetType"), name="targetType", nullable=False)
+    targetType: Mapped[Any] = mapped_column(Enum("COMMENT", "LISTING_DESC", "MESSAGE", "AVATAR", "LISTING", "SHOP", "USER", name="ReportTargetType"), name="targetType", nullable=False)
     targetId: Mapped[Any] = mapped_column(Integer, name="targetId", nullable=False)
     targetUserId: Mapped[Any] = mapped_column(Integer, name="targetUserId")
     reason: Mapped[Any] = mapped_column(Text, name="reason", nullable=False)

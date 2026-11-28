@@ -371,13 +371,15 @@ function TopupModal({ onDone }) {
           onChange={(event) => setAmount(event.target.value)}
         />
       </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || configLoading}>
+      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || configLoading || (config && !config.vnpay && !config.demoTopup)}>
         {busy ? 'Đang xử lý...' : config?.vnpay ? 'Thanh toán qua VNPay' : 'Nạp tiền (demo)'}
       </button>
       <p className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>
         {config?.vnpay
           ? 'Bạn sẽ được chuyển sang cổng VNPay (QR, thẻ ATM, thẻ quốc tế). Tiền vào ví ngay khi VNPay xác nhận.'
-          : 'Demo: tiền được cộng ngay. Cổng VNPay chưa được cấu hình.'}
+          : config?.demoTopup
+            ? 'Demo: tiền được cộng ngay. Cổng VNPay chưa được cấu hình.'
+            : 'Chưa có cổng thanh toán nào được cấu hình.'}
       </p>
     </form>
   );

@@ -285,13 +285,19 @@ def test_tro_ly_tim_do_loc_tu_khoa(make_user, client):
     )
     assert found.status_code == 200, found.text
     payload = found.json()
-    assert payload["mode"] == "LOCAL"
+    assert payload["mode"] == "NLP"
     assert payload["filters"] == {"q": "máy ảnh", "maxPrice": 1_000_000, "city": "TP.HCM"}
     assert [row["id"] for row in payload["items"]][0] == listing["id"]
     assert payload["items"][0]["images"][0]["url"] == LISTING["images"][0]
     assert payload["items"][0]["category"]["id"] == 1
-    assert payload["message"].startswith("Tìm thấy 1 tin đang bán")
-    assert payload["note"].startswith("Chế độ tìm kiếm từ khóa")
+    assert "**TP.HCM**" in payload["message"]
+    assert payload["note"].startswith("Kết quả được xếp hạng")
+
+    # Tin cũ lưu "TP.HCM": gõ "Sài Gòn" hay "Hồ Chí Minh" vẫn phải lọc ra tin này.
+    alias = client.post("/api/v1/assistant", json={"message": "máy ảnh ở Sài Gòn"}).json()
+    assert alias["filters"]["city"] == "TP.HCM"
+    assert alias["items"][0]["id"] == listing["id"]
+    assert "không tìm thấy chính xác" not in alias["message"]
 
     no_budget = client.post("/api/v1/assistant", json={"message": "tìm laptop"})
     assert no_budget.json()["filters"] == {"q": "laptop"}

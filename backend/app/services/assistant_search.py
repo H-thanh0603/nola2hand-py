@@ -1,11 +1,19 @@
 import re
 import unicodedata
 
-CITIES = [
-    "hà nội", "tp.hcm", "hồ chí minh", "sài gòn", "đà nẵng", "hải phòng",
-    "cần thơ", "bình dương", "đồng nai", "khánh hòa", "nha trang", "huế",
-    "vũng tàu", "đà lạt", "quảng ninh", "hạ long"
-]
+# Cách người dùng gõ -> tên hiển thị. Tin cũ lưu "TP.HCM", tin mới lưu tên tỉnh
+# sau sáp nhập ("Hồ Chí Minh"), nên lọc phải khớp mọi biến thể (city_variants).
+CITIES = {
+    "tp.hcm": "TP.HCM", "tphcm": "TP.HCM", "hồ chí minh": "TP.HCM", "sài gòn": "TP.HCM",
+    "hà nội": "Hà Nội", "đà nẵng": "Đà Nẵng", "hải phòng": "Hải Phòng", "cần thơ": "Cần Thơ",
+    "bình dương": "Bình Dương", "đồng nai": "Đồng Nai", "khánh hòa": "Khánh Hòa",
+    "nha trang": "Khánh Hòa", "huế": "Huế", "vũng tàu": "Vũng Tàu", "lâm đồng": "Lâm Đồng",
+    "đà lạt": "Lâm Đồng", "quảng ninh": "Quảng Ninh", "hạ long": "Quảng Ninh",
+}
+
+
+def city_variants(city: str) -> set[str]:
+    return {alias for alias, name in CITIES.items() if name == city} | {city.lower()}
 
 CONDITIONS = {
     "like new": "LIKE_NEW", "như mới": "LIKE_NEW", "99%": "LIKE_NEW",
@@ -21,7 +29,7 @@ STOP_WORDS = {
 }
 
 def local_search(message: str) -> dict:
-    text = message.lower().strip()
+    text = unicodedata.normalize("NFC", message).lower().strip()
     filters = {}
 
     # 1. Trích xuất Giá (Xử lý cả "100000" và "100k", "1 triệu")
@@ -56,10 +64,10 @@ def local_search(message: str) -> dict:
         text = text.replace("giá", " ")
 
     # 2. Trích xuất Thành phố
-    for city in CITIES:
-        if city in text:
-            filters["city"] = city.title()
-            text = text.replace(city, " ")
+    for alias, name in CITIES.items():
+        if alias in text:
+            filters["city"] = name
+            text = text.replace(alias, " ")
             break
 
     # 3. Tạo từ khóa

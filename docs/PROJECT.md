@@ -160,12 +160,12 @@ Ký hiệu: ✅ có và dùng được; ⚠️ có nhưng cần cấu hình ho�
 | 16 | Cập nhật trạng thái đơn hàng | ✅ | Seller/buyer/admin theo đúng luồng trạng thái |
 | 17 | Huỷ đơn + hoàn tiền | ✅ | Huỷ trước khi giao; escrow hoàn về ví buyer |
 | 18 | Đánh giá sản phẩm đã mua | ✅ | Sau đơn COMPLETED, 1 đánh giá/đơn, seller trả lời |
-| 19 | Báo cáo gian hàng/khách hàng | ❌ | Chỉ báo tin, mô tả tin, bình luận, tin nhắn, avatar; chưa có target SHOP/USER |
+| 19 | Báo cáo gian hàng/khách hàng | ⚠️ | API `/reports` đã nhận target SHOP/USER; frontend chưa có nút báo cáo gian hàng/người dùng |
 | 20 | Lọc sản phẩm nhiều tiêu chí | ✅ | Từ khoá, danh mục, giá, tình trạng, thành phố, giao nhận, miễn phí |
 | 21 | Sắp xếp sản phẩm | ⚠️ | Giá tăng/giảm, mới nhất; chưa sắp xếp theo bán chạy/lượt xem |
 | 22 | Tìm kiếm gian hàng | ✅ | `/shops/search`, phân trang |
 | 23 | Sản phẩm gợi ý | ✅ | Trang chủ: theo danh mục đã lưu, fallback phổ biến |
-| 24 | Chatbot AI tư vấn/tìm sản phẩm | ⚠️ | Có AI khi cấu hình `OPENAI_API_KEY`; không có thì tìm từ khoá (mode LOCAL) |
+| 24 | Chatbot AI tư vấn/tìm sản phẩm | ⚠️ | Tách ý câu hỏi (giá, khu vực, từ khoá) + fuzzy search, mode `NLP`; chưa gọi OpenAI |
 | 25 | Lịch sử giá sản phẩm | ✅ | API + hiển thị trong trang tin |
 | 26 | Phân tích cảm xúc bình luận | ⚠️ | Có ở seller/admin (`/reviews/insights`), chưa hiển thị trên trang sản phẩm |
 | 27 | Trang chủ: sản phẩm bán chạy | ❌ | Chưa có section và chưa có truy vấn theo số đơn hoàn tất |

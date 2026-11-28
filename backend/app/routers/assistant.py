@@ -8,7 +8,7 @@ from ..db import get_db
 from ..limits import MemoryLimiter, client_ip
 from ..models import Category, Listing, ListingImage
 from ..serialize import to_dict
-from ..services.assistant_search import local_search
+from ..services.assistant_search import city_variants, local_search
 from ..services.search_engine import smart_match
 
 router = APIRouter()
@@ -47,7 +47,7 @@ def assistant(payload: AssistantIn, db: Session = Depends(get_db)):
             if use_filters:
                 if filters.get("minPrice") and listing.price < filters["minPrice"]: continue
                 if filters.get("maxPrice") and listing.price > filters["maxPrice"]: continue
-                if filters.get("city") and filters["city"].lower() not in (listing.city or "").lower(): continue
+                if filters.get("city") and not any(v in (listing.city or "").lower() for v in city_variants(filters["city"])): continue
 
             score = smart_match(query_text, listing.title, listing.description or "")
             
