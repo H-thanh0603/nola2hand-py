@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-02T13:12:49.060Z",
+        "reason": "Codex: frontend/src/design.css is imported after styles.css and overrides the body font with Be Vietnam Pro, the font loaded by frontend/index.html."
+      }
+    ]
+  }
+}
