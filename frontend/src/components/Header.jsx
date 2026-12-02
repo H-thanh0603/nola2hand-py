@@ -34,14 +34,13 @@ export function Header() {
   const [suggest, setSuggest] = useState([]);
   const [highlight, setHighlight] = useState(-1);
   const [showSuggest, setShowSuggest] = useState(false);
-  const [boxStyle, setBoxStyle] = useState({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifCount, setNotifCount] = useState(0);
   const [cartCount, setCartCount] = useState(0);
 
-  const inputRef = useRef(null);
   const menuRef = useRef(null);
-  const timer = useRef();
+  const selectedCategory = categories.find((item) => item.slug === category);
+  const suggestionsOpen = showSuggest && q.trim().length >= 2;
 
   const activeSlug = location.pathname.startsWith('/category/')
     ? decodeURIComponent(location.pathname.split('/')[2] || '')
@@ -52,6 +51,7 @@ export function Header() {
     setQ(params.get('q') || '');
     setCategory(activeSlug);
     setShowSuggest(false);
+    setMenuOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, location.search]);
 
@@ -62,14 +62,21 @@ export function Header() {
       return undefined;
     }
     let live = true;
+    let cartChanged = false;
+    function updateCart(event) {
+      cartChanged = true;
+      setCartCount(event.detail);
+    }
+    window.addEventListener('cart:count', updateCart);
     api('/notifications?unread=true&limit=1')
       .then((result) => live && setNotifCount(result.meta?.total || 0))
       .catch(() => {});
     api('/cart')
-      .then((result) => live && setCartCount(result.items?.length || 0))
+      .then((result) => live && !cartChanged && setCartCount(result.count || 0))
       .catch(() => {});
     return () => {
       live = false;
+      window.removeEventListener('cart:count', updateCart);
     };
   }, [user, location.pathname]);
 
@@ -82,32 +89,24 @@ export function Header() {
   }, []);
 
   useEffect(() => {
-    clearTimeout(timer.current);
-    if (q.trim().length < 2) {
-      setSuggest([]);
-      setShowSuggest(false);
-      return undefined;
-    }
-    timer.current = setTimeout(() => {
+    setSuggest([]);
+    setHighlight(-1);
+    if (!suggestionsOpen) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
       const params = new URLSearchParams({ q: q.trim(), limit: 6 });
+      if (selectedCategory) params.set('categoryId', selectedCategory.id);
       api('/listings?' + params, { auth: false })
         .then((result) => {
-          setSuggest(result.data || []);
-          setShowSuggest(true);
-          setHighlight(-1);
-          const rect = inputRef.current?.getBoundingClientRect();
-          if (rect) {
-            setBoxStyle({
-              top: rect.bottom + 6,
-              left: rect.left,
-              width: rect.width,
-            });
-          }
+          if (live) setSuggest(result.data || []);
         })
-        .catch(() => setShowSuggest(false));
+        .catch(() => {});
     }, 300);
-    return () => clearTimeout(timer.current);
-  }, [q]);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [q, selectedCategory, suggestionsOpen]);
 
   function destination(slug, query) {
     const params = new URLSearchParams();
@@ -117,11 +116,6 @@ export function Header() {
   }
 
   function submitSearch() {
-    if (showSuggest && highlight >= 0 && suggest[highlight]) {
-      navigate('/listing/' + suggest[highlight].id);
-      setShowSuggest(false);
-      return;
-    }
     navigate(destination(category, q.trim()));
     setShowSuggest(false);
   }
@@ -151,7 +145,20 @@ export function Header() {
         </span>
       </Link>
 
-      <div className="searchbar">
+      <form
+        className="searchbar"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submitSearch();
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setShowSuggest(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setShowSuggest(false);
+        }}
+      >
         <label className="sr-only" htmlFor="search-category">
           Danh mục tìm kiếm
         </label>
@@ -169,45 +176,46 @@ export function Header() {
         </select>
         <input
           id="q"
-          ref={inputRef}
           aria-label="Từ khóa tìm kiếm"
           placeholder="Tìm món đồ bạn đang cần..."
           value={q}
-          onChange={(event) => setQ(event.target.value)}
+          onChange={(event) => {
+            setQ(event.target.value);
+            setShowSuggest(true);
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              submitSearch();
-            } else if (showSuggest && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            if (event.nativeEvent.isComposing || !suggestionsOpen) return;
+            if (event.key === 'Enter' && suggest[highlight]) {
+              event.preventDefault();
+              navigate('/listing/' + suggest[highlight].id);
+              setShowSuggest(false);
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
               const length = suggest.length + 1;
               setHighlight(
-                (current) =>
-                  (current + (event.key === 'ArrowDown' ? 1 : -1) + length) % length,
+                (current) => event.key === 'ArrowDown'
+                  ? (current + 1) % length
+                  : current <= 0 ? length - 1 : current - 1,
               );
-            } else if (event.key === 'Escape') {
-              setShowSuggest(false);
             }
           }}
-          onFocus={() => q.trim().length >= 2 && setShowSuggest(true)}
-          onBlur={() => setTimeout(() => setShowSuggest(false), 150)}
+          onFocus={() => setShowSuggest(true)}
         />
-        <button onClick={submitSearch} aria-label="Tìm kiếm">
+        <button type="submit" aria-label="Tìm kiếm">
           <Icon name="search" />
           <span>Tìm kiếm</span>
         </button>
-        {showSuggest && (
-          <div className="search-suggest" style={{ position: 'fixed', ...boxStyle }}>
+        {suggestionsOpen && (
+          <div className="search-suggest">
             {suggest.map((listing, index) => (
               <button
                 type="button"
                 key={listing.id}
                 className={index === highlight ? 'on' : ''}
-                onMouseDown={(event) => {
-                  event.preventDefault();
+                onClick={() => {
                   navigate('/listing/' + listing.id);
                   setShowSuggest(false);
                 }}
-                onMouseMove={() => setHighlight(index)}
               >
                 <img src={img(listing.images?.[0]?.url)} alt="" onError={onImgError} />
                 <span>
@@ -216,20 +224,12 @@ export function Header() {
                 </span>
               </button>
             ))}
-            {q.trim() && (
-              <button
-                type="button"
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  submitSearch();
-                }}
-              >
-                🔍 Xem tất cả kết quả cho “{q.trim()}”
-              </button>
-            )}
+            <button type="submit" className={highlight === suggest.length ? 'on' : ''}>
+              <Icon name="search" /> Xem tất cả kết quả cho “{q.trim()}”
+            </button>
           </div>
         )}
-      </div>
+      </form>
 
       <div className="header-actions">
         <Link className="hact" to="/notifications" aria-label="Thông báo">
