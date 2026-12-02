@@ -23,7 +23,7 @@ class ListingFilters(BaseModel):
     deliveryMethod: Literal["MEETUP", "DELIVERY"] | None = None
     verified: Literal["true", "false"] | None = None
     isFree: Literal["true", "false"] | None = None
-    sort: Literal["price_asc", "price_desc", "newest"] | None = None
+    sort: Literal["price_asc", "price_desc", "newest", "best_sellers", "most_viewed"] | None = None
     page: int | None = Field(None, gt=0)
     limit: int | None = Field(None, ge=1, le=100)
 

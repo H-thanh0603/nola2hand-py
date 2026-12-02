@@ -5,9 +5,9 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
-from ..services.search_engine import smart_match
+from ..services.search_engine import remove_accents, similarity, smart_match
 from ..db import get_db
 from ..deps import CurrentUser, bearer_token, current_user, require_role, verified_account
 from ..errors import ApiError
@@ -18,6 +18,7 @@ from ..models import (
     FeeConfig,
     Listing,
     ListingImage,
+    Order,
     PriceHistory,
     PriceOffer,
     SellerProfile,
@@ -124,14 +125,55 @@ def serialize_listing(db: Session, listing: Listing) -> dict:
     return serialize_listings(db, [listing])[0]
 
 
-def _listing_order(sort: str | None):
+def _sold_by_seller():
+    """Số đơn COMPLETED của mỗi người bán (huỷ / hoàn tiền / tranh chấp không tính)."""
+    return (
+        select(Order.sellerId.label("seller_id"), func.count().label("sold"))
+        .where(Order.status == "COMPLETED")
+        .group_by(Order.sellerId)
+        .subquery()
+    )
+
+
+def _apply_sort(stmt, sort: str | None):
+    """Gắn ORDER BY (và JOIN nếu cần). Luôn có `Listing.id` cuối để phân trang ổn định."""
     if sort == "price_asc":
-        return [Listing.price.asc()]
+        return stmt.order_by(Listing.price.asc(), Listing.id.desc())
     if sort == "price_desc":
-        return [Listing.price.desc()]
+        return stmt.order_by(Listing.price.desc(), Listing.id.desc())
     if sort == "newest":
-        return [Listing.createdAt.desc()]
-    return [Listing.boostedUntil.desc(), Listing.createdAt.desc()]
+        return stmt.order_by(Listing.createdAt.desc(), Listing.id.desc())
+    if sort == "most_viewed":
+        return stmt.order_by(Listing.views.desc(), Listing.createdAt.desc(), Listing.id.desc())
+    if sort == "best_sellers":
+        sold = _sold_by_seller()
+        return (
+            stmt.outerjoin(sold, sold.c.seller_id == Listing.sellerId)
+            .order_by(
+                func.coalesce(sold.c.sold, 0).desc(),
+                Listing.views.desc(),
+                Listing.createdAt.desc(),
+                Listing.id.desc(),
+            )
+        )
+    boosted = case((Listing.boostedUntil > now(), 1), else_=0)  # chỉ tin còn hạn boost được ưu tiên
+    return stmt.order_by(boosted.desc(), Listing.createdAt.desc(), Listing.id.desc())
+
+
+def _attach_sold_count(db: Session, items: list[dict]) -> None:
+    """Thêm `soldCount` (số đơn đã hoàn tất của người bán) để giao diện hiện nhãn."""
+    seller_ids = {item["sellerId"] for item in items}
+    if not seller_ids:
+        return
+    counts = dict(
+        db.execute(
+            select(Order.sellerId, func.count())
+            .where(Order.status == "COMPLETED", Order.sellerId.in_(seller_ids))
+            .group_by(Order.sellerId)
+        ).all()
+    )
+    for item in items:
+        item["soldCount"] = counts.get(item["sellerId"], 0)
 
 
 def _active_page(request: Request) -> dict:
@@ -334,13 +376,10 @@ def list_listings(
     page = paginate({"page": filters.page, "limit": filters.limit})
 
     if filters.q:
-        # Lọc theo các điều kiện cứng (danh mục, giá, thành phố...) trước, sau đó chấm điểm thông minh
         non_text_filters = filters.model_copy(update={"q": None})
         base_conditions = listing_conditions(non_text_filters)
         candidates = db.execute(
-            select(Listing)
-            .where(*base_conditions)
-            .order_by(*_listing_order(filters.sort))
+            _apply_sort(select(Listing).where(*base_conditions), filters.sort)
         ).scalars().all()
 
         scored: list[tuple[float, Listing]] = []
@@ -350,14 +389,24 @@ def list_listings(
                 scored.append((score, item))
 
         if filters.sort is None:
-            scored.sort(key=lambda pair: (-pair[0], -(pair[1].boostedUntil.timestamp() if pair[1].boostedUntil else 0), -pair[1].id))
+            scored.sort(
+                key=lambda pair: (
+                    -pair[0],
+                    -(pair[1].boostedUntil.timestamp() if pair[1].boostedUntil else 0),
+                    -pair[1].id,
+                )
+            )
 
         matched = [item for _, item in scored]
         total = len(matched)
         page_items = matched[page["skip"] : page["skip"] + page["limit"]]
-        result = paged_result(serialize_listings(db, page_items), total, page["page"], page["limit"])
+        items = serialize_listings(db, page_items)
+        if filters.sort == "best_sellers":
+            _attach_sold_count(db, items)
+        result = paged_result(items, total, page["page"], page["limit"])
 
-        # Nếu không tìm thấy sản phẩm nào khớp -> gợi ý các sản phẩm tương tự / nổi bật
+        result["noExactMatch"] = total == 0
+        result["suggestions"] = []
         if total == 0:
             fallback_conditions = [
                 Listing.status == "ACTIVE",
@@ -366,31 +415,106 @@ def list_listings(
             if filters.categoryId:
                 fallback_conditions.append(Listing.categoryId == filters.categoryId)
             fallback = db.execute(
-                select(Listing)
-                .where(*fallback_conditions)
-                .order_by(Listing.boostedUntil.desc(), Listing.views.desc(), Listing.createdAt.desc())
-                .limit(8)
+                _apply_sort(select(Listing).where(*fallback_conditions), "most_viewed").limit(8)
             ).scalars().all()
-            result["noExactMatch"] = True
             result["suggestions"] = serialize_listings(db, fallback)
-        else:
-            result["noExactMatch"] = False
-            result["suggestions"] = []
         return result
 
     conditions = listing_conditions(filters)
     listings = db.execute(
-        select(Listing)
-        .where(*conditions)
-        .order_by(*_listing_order(filters.sort))
+        _apply_sort(select(Listing).where(*conditions), filters.sort)
         .offset(page["skip"])
         .limit(page["limit"])
     ).scalars().all()
     total = db.execute(select(func.count()).select_from(Listing).where(*conditions)).scalar_one()
-    result = paged_result(serialize_listings(db, listings), total, page["page"], page["limit"])
+    items = serialize_listings(db, listings)
+    if filters.sort == "best_sellers":
+        _attach_sold_count(db, items)
+    result = paged_result(items, total, page["page"], page["limit"])
     result["noExactMatch"] = False
     result["suggestions"] = []
     return result
+
+@router.get("/suggest")
+def suggest_listings(
+    q: str = Query("", max_length=100),
+    limit: int = Query(8, ge=1, le=15),
+    categoryId: int | None = Query(None, gt=0),
+    db: Session = Depends(get_db),
+):
+    """Autocomplete: gợi ý danh mục + tên tin đăng khi người dùng đang gõ.
+    Không phân biệt hoa/thường/dấu. Thứ hạng: bắt đầu bằng > có từ bắt đầu bằng > chứa > gõ sai nhẹ."""
+    needle = remove_accents(q).strip()
+    if len(needle) < 2:
+        return {"q": q, "suggestions": []}
+    needle_words = needle.split()
+
+    conditions = [
+        Listing.status == "ACTIVE",
+        Listing.sellerId.in_(select(User.id).where(User.status == "ACTIVE")),
+    ]
+    if categoryId:
+        conditions.append(Listing.categoryId == categoryId)
+    rows = db.execute(
+        select(Listing.id, Listing.title, Listing.price, Listing.isFree, Listing.views)
+        .where(*conditions)
+        .order_by(Listing.views.desc(), Listing.id.desc())
+        .limit(2000)  # đủ cho quy mô đồ án; lớn hơn nên dùng pg_trgm / unaccent
+    ).all()
+
+    ranked: list[tuple[int, int, int, str, Any]] = []
+    seen_titles: set[str] = set()
+    for row in rows:
+        title_norm = remove_accents(row.title)
+        if title_norm in seen_titles:
+            continue
+        words = title_norm.split()
+        if title_norm.startswith(needle):
+            rank = 0
+        elif all(any(word.startswith(part) for word in words) for part in needle_words):
+            rank = 1
+        elif needle in title_norm:
+            rank = 2
+        elif len(needle_words) == 1 and len(needle) >= 4 and any(
+            similarity(needle, word) >= 0.8 for word in words
+        ):
+            rank = 3  # gõ sai nhẹ: "labtop" -> "laptop"
+        else:
+            continue
+        seen_titles.add(title_norm)
+        ranked.append((rank, -row.views, row.id, row.title, row))
+    ranked.sort(key=lambda item: item[:3])
+
+    suggestions: list[dict] = []
+    if not categoryId:
+        for category in db.execute(select(Category)).scalars():
+            if needle in remove_accents(category.name):
+                suggestions.append(
+                    {"type": "category", "text": category.name, "categoryId": category.id, "slug": category.slug}
+                )
+        suggestions = suggestions[:2]
+
+    picked = ranked[: max(0, limit - len(suggestions))]
+    first_image: dict[int, str] = {}
+    if picked:
+        for image in db.execute(
+            select(ListingImage)
+            .where(ListingImage.listingId.in_([item[2] for item in picked]))
+            .order_by(ListingImage.sortOrder)
+        ).scalars():
+            first_image.setdefault(image.listingId, image.url)
+    for _rank, _views, listing_id, title, row in picked:
+        suggestions.append(
+            {
+                "type": "listing",
+                "text": title,
+                "listingId": listing_id,
+                "price": row.price,
+                "isFree": bool(row.isFree),
+                "image": first_image.get(listing_id),
+            }
+        )
+    return {"q": q, "suggestions": suggestions}
 
 @router.get("/recommended")
 def recommended(request: Request, db: Session = Depends(get_db)):

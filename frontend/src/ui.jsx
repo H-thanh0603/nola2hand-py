@@ -254,29 +254,51 @@ export function WorkflowBadge({ status }) {
   return <span className={'badge ' + cls}>{WORKFLOW_LABELS[status] || status}</span>;
 }
 
+// Danh sách trang rút gọn: 1 … 4 5 [6] 7 8 … 20
+function pageList(page, last) {
+  const set = new Set([1, last, page - 1, page, page + 1]);
+  if (page <= 3) [2, 3].forEach((n) => set.add(n));
+  if (page >= last - 2) [last - 1, last - 2].forEach((n) => set.add(n));
+  const numbers = [...set].filter((n) => n >= 1 && n <= last).sort((x, y) => x - y);
+  const items = [];
+  numbers.forEach((n, index) => {
+    if (index && n - numbers[index - 1] > 1) items.push('gap-' + n);
+    items.push(n);
+  });
+  return items;
+}
+
 export function Pagination({ meta, onPage }) {
   if (!meta) return null;
   const page = meta.page;
   const last = Math.max(1, meta.totalPages);
   return (
     <nav className="catalog-pagination" aria-label="Phân trang">
-      <button
-        className="btn btn-line btn-sm"
-        disabled={page <= 1}
-        onClick={() => onPage(page - 1)}
-      >
+      <button className="btn btn-line btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
         ← Trước
       </button>
-      <span>
-        Trang {page}/{last} · {meta.total} kết quả
+      <span className="page-numbers">
+        {pageList(page, last).map((item) =>
+          typeof item === 'string' ? (
+            <span key={item} className="page-gap" aria-hidden="true">…</span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              className={'btn btn-sm ' + (item === page ? 'btn-green' : 'btn-line')}
+              aria-current={item === page ? 'page' : undefined}
+              aria-label={'Trang ' + item}
+              onClick={() => item !== page && onPage(item)}
+            >
+              {item}
+            </button>
+          ),
+        )}
       </span>
-      <button
-        className="btn btn-line btn-sm"
-        disabled={page >= last}
-        onClick={() => onPage(page + 1)}
-      >
+      <button className="btn btn-line btn-sm" disabled={page >= last} onClick={() => onPage(page + 1)}>
         Sau →
       </button>
+      <span className="page-total">{meta.total} kết quả</span>
     </nav>
   );
 }

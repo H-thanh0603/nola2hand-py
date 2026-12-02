@@ -6,6 +6,25 @@ import { useSession } from '../session';
 import { Avatar, Icon, useToast } from '../ui';
 import { fmtVND, img, onImgError } from '../utils';
 
+// Bỏ dấu + hạ chữ thường, giữ nguyên độ dài để định vị đoạn khớp.
+const fold = (text) =>
+  [...text]
+    .map((ch) => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()[0] || ch)
+    .join('');
+
+function Highlight({ text, query }) {
+  const needle = fold(query.trim());
+  const at = needle ? fold(text).indexOf(needle) : -1;
+  if (at < 0) return <b>{text}</b>;
+  return (
+    <b>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + needle.length)}</mark>
+      {text.slice(at + needle.length)}
+    </b>
+  );
+}
+
 export function Topbar() {
   const { user, hasRole } = useSession();
   return (
@@ -88,26 +107,27 @@ export function Header() {
       setShowSuggest(false);
       return undefined;
     }
+    let live = true;
     timer.current = setTimeout(() => {
-      const params = new URLSearchParams({ q: q.trim(), limit: 6 });
-      api('/listings?' + params, { auth: false })
+      const params = new URLSearchParams({ q: q.trim(), limit: 8 });
+      const categoryId = categories.find((item) => item.slug === category)?.id;
+      if (categoryId) params.set('categoryId', categoryId);
+      api('/listings/suggest?' + params, { auth: false })
         .then((result) => {
-          setSuggest(result.data || []);
+          if (!live) return;
+          setSuggest(result.suggestions || []);
           setShowSuggest(true);
           setHighlight(-1);
           const rect = inputRef.current?.getBoundingClientRect();
-          if (rect) {
-            setBoxStyle({
-              top: rect.bottom + 6,
-              left: rect.left,
-              width: rect.width,
-            });
-          }
+          if (rect) setBoxStyle({ top: rect.bottom + 6, left: rect.left, width: rect.width });
         })
-        .catch(() => setShowSuggest(false));
-    }, 300);
-    return () => clearTimeout(timer.current);
-  }, [q]);
+        .catch(() => live && setShowSuggest(false));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer.current);
+    };
+  }, [q, category]);
 
   function destination(slug, query) {
     const params = new URLSearchParams();
@@ -116,10 +136,15 @@ export function Header() {
     return slug ? `/category/${encodeURIComponent(slug)}${suffix}` : `/${suffix}`;
   }
 
+  function pick(item) {
+    setShowSuggest(false);
+    if (item.type === 'category') navigate(destination(item.slug, ''));
+    else navigate('/listing/' + item.listingId);
+  }
+
   function submitSearch() {
     if (showSuggest && highlight >= 0 && suggest[highlight]) {
-      navigate('/listing/' + suggest[highlight].id);
-      setShowSuggest(false);
+      pick(suggest[highlight]);
       return;
     }
     navigate(destination(category, q.trim()));
@@ -196,24 +221,37 @@ export function Header() {
           <span>Tìm kiếm</span>
         </button>
         {showSuggest && (
-          <div className="search-suggest" style={{ position: 'fixed', ...boxStyle }}>
-            {suggest.map((listing, index) => (
+          <div className="search-suggest" role="listbox" style={{ position: 'fixed', ...boxStyle }}>
+            {suggest.map((item, index) => (
               <button
                 type="button"
-                key={listing.id}
+                role="option"
+                aria-selected={index === highlight}
+                key={item.type + (item.listingId || item.categoryId)}
                 className={index === highlight ? 'on' : ''}
                 onMouseDown={(event) => {
                   event.preventDefault();
-                  navigate('/listing/' + listing.id);
-                  setShowSuggest(false);
+                  pick(item);
                 }}
                 onMouseMove={() => setHighlight(index)}
               >
-                <img src={img(listing.images?.[0]?.url)} alt="" onError={onImgError} />
-                <span>
-                  <b>{listing.title}</b>
-                  <span>{listing.isFree ? 'Cho tặng 0đ' : fmtVND(listing.price)}</span>
-                </span>
+                {item.type === 'category' ? (
+                  <>
+                    <span className="suggest-ico">📂</span>
+                    <span>
+                      <Highlight text={item.text} query={q} />
+                      <span>Danh mục</span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <img src={img(item.image)} alt="" onError={onImgError} />
+                    <span>
+                      <Highlight text={item.text} query={q} />
+                      <span>{item.isFree ? 'Cho tặng 0đ' : fmtVND(item.price)}</span>
+                    </span>
+                  </>
+                )}
               </button>
             ))}
             {q.trim() && (
