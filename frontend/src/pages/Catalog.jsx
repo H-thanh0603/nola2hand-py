@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
-import { useCategories } from '../categories';
+import { useCategoryState } from '../categories';
 import { useSession } from '../session';
 import { CATEGORY_DESIGNS, CONDITION_NAMES, DELIVERY_NAMES } from '../constants';
 import { fmtVND, img, onImgError, qs } from '../utils';
@@ -76,14 +76,15 @@ function filterValueLabel(key, value) {
 
 export default function Catalog() {
   const { slug } = useParams();
-  const categories = useCategories();
+  const categoryState = useCategoryState();
+  const categories = Array.isArray(categoryState.data) ? categoryState.data : [];
   const [searchParams, setSearchParams] = useSearchParams();
   const { token } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
 
   const category = slug
-    ? categories.find((item) => item.slug === decodeURIComponent(slug))
+    ? categories.find((item) => item.slug === slug)
     : null;
   const filters = readFilters(searchParams);
   const activeFilters = Object.keys(filters).length > 0;
@@ -109,6 +110,7 @@ export default function Catalog() {
   const queryString = qs(query);
 
   const { data, loading, error } = useAsync(async () => {
+    if (slug && !category) return null;
     const [res, banners, recommended] = await Promise.all([
       api('/listings?' + queryString, { auth: false }),
       home
@@ -119,7 +121,7 @@ export default function Catalog() {
         : Promise.resolve(null),
     ]);
     return { res, banners, recommended };
-  }, [queryString, category?.id, home, token]);
+  }, [queryString, slug, home, token]);
 
   function setFilter(key, value) {
     const next = new URLSearchParams(searchParams);
@@ -183,7 +185,8 @@ export default function Catalog() {
 
   async function saveSearch() {
     if (!token) {
-      navigate('/login');
+      const next = basePath + (paramsString ? '?' + paramsString : '');
+      navigate('/login?' + new URLSearchParams({ next }));
       return;
     }
     const suggested = filters.q || category?.name || 'Đồ tôi đang tìm';
@@ -205,13 +208,21 @@ export default function Catalog() {
     }
   }
 
-  if (slug && !category && !categories.length) return <Loading />;
+  if (slug && !category && categoryState.loading) return <Loading />;
+  if (slug && categoryState.error) {
+    return (
+      <div className="empty">
+        <p>Chưa tải được danh mục.</p>
+        <button type="button" className="btn btn-line" onClick={categoryState.reload}>Thử lại</button>
+      </div>
+    );
+  }
   if (slug && !category) {
     return (
       <div className="empty">
         <div className="e">📦</div>
         <h1>Không tìm thấy danh mục</h1>
-        <p>Danh mục có thể đã được gỡ hoặc chưa tải được.</p>
+        <p>Danh mục có thể đã được gỡ.</p>
         <Link className="btn btn-green" to="/">
           Về trang chủ
         </Link>

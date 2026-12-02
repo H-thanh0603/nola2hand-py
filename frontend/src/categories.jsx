@@ -1,22 +1,21 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext } from 'react';
 import { api } from './api';
+import { useAsync } from './ui';
 
-const CategoriesContext = createContext([]);
+const CategoriesContext = createContext(null);
 
 export function CategoriesProvider({ children }) {
-  const [categories, setCategories] = useState([]);
-
-  useEffect(() => {
-    api('/categories', { auth: false })
-      .then((data) => setCategories(Array.isArray(data) ? data : []))
-      .catch(() => setCategories([]));
-  }, []);
+  const state = useAsync(() => api('/categories', { auth: false }));
 
   return (
-    <CategoriesContext.Provider value={categories}>
+    <CategoriesContext.Provider value={state}>
       {children}
     </CategoriesContext.Provider>
   );
 }
 
-export const useCategories = () => useContext(CategoriesContext);
+export const useCategoryState = () => useContext(CategoriesContext);
+export function useCategories() {
+  const { data } = useCategoryState();
+  return Array.isArray(data) ? data : [];
+}
