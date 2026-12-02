@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Chart from 'chart.js/auto';
 import { api } from '../api';
 import { useSession } from '../session';
+import OrderDetail from './OrderDetail';
 import {
   Icon,
   Avatar,
@@ -603,7 +604,7 @@ function ReturnCard({ request: r, onChanged }) {
   return (
     <article className="workflow-card">
       <h3>
-        <Link to={`/orders/${order.id}`}>Đơn {order.code}</Link> · {order.listing?.title || ''}
+        <Link to={`/admin/orders/${order.id}`}>Đơn {order.code}</Link> · {order.listing?.title || ''}
       </h3>
       <WorkflowBadge status={r.status} />
       <ol className="return-progress">
@@ -1615,7 +1616,6 @@ function ChartsView() {
 
 /* ---------------- orders ---------------- */
 function OrdersView() {
-  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
@@ -1692,12 +1692,8 @@ function OrdersView() {
               </thead>
               <tbody>
                 {(data?.data || []).map((order) => (
-                  <tr
-                    key={order.id}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => navigate(`/orders/${order.id}`)}
-                  >
-                    <td><b>#{order.code}</b></td>
+                  <tr key={order.id}>
+                    <td><Link to={`/admin/orders/${order.id}`}><b>#{order.code}</b></Link></td>
                     <td>{(order.listing?.title || '').slice(0, 35)}</td>
                     <td>{order.buyer?.fullName}</td>
                     <td>{order.seller?.fullName}</td>
@@ -1715,7 +1711,6 @@ function OrdersView() {
             </table>
           </div>
           <Pagination meta={data?.meta} onPage={setPage} />
-          <p className="muted">Bấm vào dòng để xem chi tiết.</p>
         </>
       )}
     </>
@@ -2154,12 +2149,15 @@ function FeesView() {
 
 /* ---------------- shell ---------------- */
 function AdminArea() {
-  const { tab } = useParams();
+  const { id, tab = id ? 'orders' : undefined } = useParams();
+  const { state } = useLocation();
   const navigate = useNavigate();
   const { user, hasRole, clearSession } = useSession();
   const isFin = hasRole('ADMIN_FINANCE');
   const isCon = hasRole('ADMIN_CONTENT');
-  const role = isCon && ADMIN_TABS.content.some(([key]) => key === tab)
+  const contentTab = ADMIN_TABS.content.some(([key]) => key === tab);
+  const financeTab = ADMIN_TABS.finance.some(([key]) => key === tab);
+  const role = isCon && contentTab && (!isFin || !financeTab || state?.adminRole === 'content')
     ? 'content'
     : isFin
       ? 'finance'
@@ -2177,7 +2175,7 @@ function AdminArea() {
 
   function logout() {
     clearSession();
-    navigate('/');
+    navigate('/login', { replace: true });
   }
 
   function view() {
@@ -2206,7 +2204,7 @@ function AdminArea() {
       case 'finance:charts':
         return <ChartsView />;
       case 'finance:orders':
-        return <OrdersView />;
+        return id ? <OrderDetail admin /> : <OrdersView />;
       case 'finance:transactions':
         return <TransactionsView />;
       case 'finance:disputes':
@@ -2234,6 +2232,16 @@ function AdminArea() {
         <span className={`arole ${role}`}>
           {role === 'finance' ? 'Quản trị tài chính' : 'Quản trị nội dung'}
         </span>
+        {isFin && isCon && (
+          <div className="admin-role-switch" role="group" aria-label="Chọn vai trò quản trị">
+            <Link className={role === 'finance' ? 'on' : ''} to="/admin/overview">
+              Tài chính
+            </Link>
+            <Link className={role === 'content' ? 'on' : ''} to="/admin/pending">
+              Nội dung
+            </Link>
+          </div>
+        )}
         <div className="admin-nav-label">Không gian làm việc</div>
         <nav aria-label={`Quản trị ${roleName}`}>
           {tabs.map(([key, label]) => (
@@ -2241,6 +2249,7 @@ function AdminArea() {
               key={key}
               className={`anav ${current === key ? 'on' : ''}`}
               to={`/admin/${key}`}
+              state={{ adminRole: role }}
               aria-current={current === key ? 'page' : undefined}
             >
               <Icon name={TAB_ICONS[key]} />
@@ -2249,8 +2258,6 @@ function AdminArea() {
           ))}
         </nav>
         <div className="admin-nav-label">Tài khoản</div>
-        <Link className="anav" to="/profile"><Icon name="user" /> Hồ sơ của tôi</Link>
-        <Link className="anav" to="/"><Icon name="home" /> Về trang mua sắm</Link>
         <div className="admin-usercard">
           <Avatar user={user} size={36} />
           <div>
@@ -2260,39 +2267,13 @@ function AdminArea() {
           <button onClick={logout} aria-label="Đăng xuất" title="Đăng xuất">↪</button>
         </div>
       </aside>
-      <div className="admin-main">
-        <header className="admin-topbar">
-          <div>
-            <p>Không gian quản trị / {roleName}</p>
-            <h1>{title}</h1>
-          </div>
-          <div className="admin-top-actions">
-            {isFin && isCon && (
-              <nav className="admin-role-switch" aria-label="Chọn vai trò quản trị">
-                <Link className={role === 'finance' ? 'on' : ''} to="/admin/overview">
-                  Tài chính
-                </Link>
-                <Link className={role === 'content' ? 'on' : ''} to="/admin/pending">
-                  Nội dung
-                </Link>
-              </nav>
-            )}
-            <Link className="hact" to="/notifications" aria-label="Thông báo">
-              <Icon name="bell" />
-            </Link>
-            <Link to="/profile" aria-label="Hồ sơ cá nhân">
-              <Avatar user={user} size={36} />
-            </Link>
-          </div>
-        </header>
-        <div className="abody">{view()}</div>
-      </div>
+      <div className="abody">{view()}</div>
     </div>
   );
 }
 
 export default function Admin() {
-  const { loggedIn, hasRole } = useSession();
+  const { loggedIn, hasRole, clearSession } = useSession();
   if (!loggedIn) return <Navigate to="/login" replace />;
   if (!hasRole('ADMIN_FINANCE', 'ADMIN_CONTENT')) {
     return (
@@ -2301,7 +2282,9 @@ export default function Admin() {
           <div className="e">🔒</div>
           <p>Bạn không có quyền truy cập khu vực quản trị.</p>
           <br />
-          <Link className="btn btn-green" to="/">Về trang mua sắm</Link>
+          <Link className="btn btn-green" to="/login" onClick={clearSession} replace>
+            Đăng nhập bằng tài khoản khác
+          </Link>
         </div>
       </div>
     );

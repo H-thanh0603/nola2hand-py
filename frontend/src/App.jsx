@@ -60,6 +60,7 @@ export default function App() {
         <Route path="edit-listing/:id" element={<SellerEdit />} />
         <Route path="admin" element={<Admin />} />
         <Route path="admin/:tab" element={<Admin />} />
+        <Route path="admin/orders/:id" element={<Admin />} />
       </Route>
     </Routes>
   );

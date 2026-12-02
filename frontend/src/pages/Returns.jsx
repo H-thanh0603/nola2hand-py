@@ -86,14 +86,14 @@ function ReturnActionModal({ request, action, onDone, close }) {
   );
 }
 
-export function ReturnCard({ request, onChanged }) {
+export function ReturnCard({ request, onChanged, adminView = false }) {
   const { user, hasRole } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState('');
 
   const order = request.order || {};
-  const buyer = user?.id === order.buyerId;
-  const seller = user?.id === order.sellerId;
+  const buyer = !adminView && user?.id === order.buyerId;
+  const seller = !adminView && user?.id === order.sellerId;
   const admin = hasRole('ADMIN_FINANCE') && !buyer && !seller;
 
        const { openModal, closeModal } = useModal();
@@ -152,7 +152,7 @@ export function ReturnCard({ request, onChanged }) {
   return (
     <article className="workflow-card">
       <h3>
-        {order.id ? <Link to={'/orders/' + order.id}>Đơn {order.code}</Link> : 'Đơn ' + (order.code || '')}
+        {order.id && !adminView ? <Link to={'/orders/' + order.id}>Đơn {order.code}</Link> : 'Đơn ' + (order.code || '')}
         {order.listing?.title ? ' · ' + order.listing.title : ''}
       </h3>
       <WorkflowBadge status={request.status} />

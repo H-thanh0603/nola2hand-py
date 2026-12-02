@@ -373,7 +373,7 @@ function timelineLabel(status) {
   return WORKFLOW_LABELS[status] || status;
 }
 
-function OrderDetailInner() {
+function OrderDetailInner({ admin }) {
   const { id } = useParams();
   const { user } = useSession();
   const toast = useToast();
@@ -445,8 +445,8 @@ function OrderDetailInner() {
   if (error) return <div className="wrap"><ErrorState error={error} /></div>;
   if (!order) return null;
 
-  const isBuyer = order.buyerId === user?.id;
-  const isSeller = order.sellerId === user?.id;
+  const isBuyer = !admin && order.buyerId === user?.id;
+  const isSeller = !admin && order.sellerId === user?.id;
   const disabled = Boolean(busy);
   const actions = [];
 
@@ -617,14 +617,14 @@ function OrderDetailInner() {
   const canReturn = isBuyer && ['DELIVERED', 'COMPLETED'].includes(order.status) && !order.dispute;
 
   return (
-    <div className="wrap">
+    <div className={admin ? undefined : 'wrap'}>
       <p>
-        <Link className="btn btn-line btn-sm" to="/returns">
+        <Link className="btn btn-line btn-sm" to={admin ? '/admin/returns' : '/returns'}>
           Trả hàng và hoàn tiền →
         </Link>
       </p>
       <div className="crumbs">
-        <Link to="/orders">Đơn hàng</Link> / <b style={{ color: 'var(--ink)' }}>#{order.code}</b>
+        <Link to={admin ? '/admin/orders' : '/orders'}>Đơn hàng</Link> / <b style={{ color: 'var(--ink)' }}>#{order.code}</b>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 10 }}>
         <h1 style={{ fontSize: 23 }}>Đơn #{order.code}</h1>
@@ -724,26 +724,28 @@ function OrderDetailInner() {
             </div>
           </div>
 
-          <div className="card" style={{ padding: 20 }}>
-            <h3 style={{ fontSize: 15, marginBottom: 12 }}>Thao tác</h3>
-            {actions.length > 0 ? actions : <p className="muted" style={{ fontSize: 13 }}>Không có thao tác khả dụng.</p>}
-            {chatUser && (
-              <Link
-                className="btn btn-line"
-                style={{ width: '100%', marginTop: 10 }}
-                to={'/chat/' + chatUser.id}
-              >
-                💬 Chat với {isBuyer ? 'người bán' : 'người mua'}
-              </Link>
-            )}
-          </div>
+          {!admin && (
+            <div className="card" style={{ padding: 20 }}>
+              <h3 style={{ fontSize: 15, marginBottom: 12 }}>Thao tác</h3>
+              {actions.length > 0 ? actions : <p className="muted" style={{ fontSize: 13 }}>Không có thao tác khả dụng.</p>}
+              {chatUser && (
+                <Link
+                  className="btn btn-line"
+                  style={{ width: '100%', marginTop: 10 }}
+                  to={'/chat/' + chatUser.id}
+                >
+                  💬 Chat với {isBuyer ? 'người bán' : 'người mua'}
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {order.returnRequest ? (
         <section className="sect" style={{ marginTop: 18 }}>
           <h2>Tiến trình trả hàng</h2>
-          <ReturnCard request={{ ...order.returnRequest, order }} onChanged={reload} />
+          <ReturnCard request={{ ...order.returnRequest, order }} onChanged={reload} adminView={admin} />
         </section>
       ) : canReturn ? (
         <section className="sect" style={{ marginTop: 18 }}>
@@ -763,8 +765,8 @@ function OrderDetailInner() {
   );
 }
 
-export default function OrderDetail() {
+export default function OrderDetail({ admin = false }) {
   const { loggedIn } = useSession();
   if (!loggedIn) return <Navigate to="/login" replace />;
-  return <OrderDetailInner />;
+  return <OrderDetailInner admin={admin} />;
 }
