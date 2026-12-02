@@ -1,5 +1,9 @@
 export const API = '/api/v1';
 
+export function notifyCartCount(count) {
+  window.dispatchEvent(new CustomEvent('cart:count', { detail: count }));
+}
+
 export const store = {
   get token() {
     return localStorage.getItem('nola_token');

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, notifyCartCount } from '../api';
 import { useSession } from '../session';
 import { CONDITION_NAMES, DELIVERY_NAMES } from '../constants';
 import { fmtDate, fmtVND, img, onImgError } from '../utils';
@@ -273,7 +273,7 @@ export default function Listing() {
 
   function requireLogin() {
     if (!token) {
-      navigate('/login');
+      navigate('/login?' + new URLSearchParams({ next: '/listing/' + id }));
       return false;
     }
     return true;
@@ -330,6 +330,7 @@ export default function Listing() {
         method: 'POST',
         body: { listingId: listing.id },
       });
+      notifyCartCount(result.count);
       toast(result.message + ' 🛒', 'ok');
     } catch (requestError) {
       toast(requestError.message, 'err');
