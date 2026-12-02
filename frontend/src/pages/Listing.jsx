@@ -504,7 +504,7 @@ export default function Listing() {
                       marginTop: 8, 
                       padding: '8px 12px', 
                       background: '#fff', 
-                      borderLeft: '3px solid var(--green)', 
+                      border: '1px solid var(--line)',
                       borderRadius: '4px',
                       fontSize: 12,
                       color: 'var(--ink)'
