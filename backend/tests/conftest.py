@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import String, cast, delete, select, update
 
 from app.db import SessionLocal
 from app.main import create_app
@@ -82,9 +82,6 @@ def make_user(client):
     """Đăng ký + đăng nhập một tài khoản thật; teardown xoá sạch mọi thứ nó tạo."""
     created: list[int] = []
     mail_before = set(MAIL_DIR.glob("*.json")) if MAIL_DIR.exists() else set()
-    with SessionLocal() as db:
-        # Thông báo gửi tới admin thật (vd. finance@nola2hand.vn) cũng phải dọn.
-        notif_before = db.execute(select(func.max(Notification.id))).scalar() or 0
 
     def factory(
         roles: list[str] | None = None,
@@ -99,6 +96,7 @@ def make_user(client):
         )
         assert response.status_code == 201, response.text
         user_id = response.json()["user"]["id"]
+        created.append(user_id)
 
         if roles or can_manage_roles or verified:
             with SessionLocal() as db:
@@ -117,7 +115,6 @@ def make_user(client):
         token = client.post(
             "/api/v1/auth/login", json={"email": email, "password": password}
         ).json()["token"]
-        created.append(user_id)
         return {
             "id": user_id,
             "email": email,
@@ -143,6 +140,20 @@ def make_user(client):
             db.execute(
                 select(Order.id).where(Order.buyerId.in_(created) | Order.sellerId.in_(created))
             ).scalars()
+        )
+        disputes = select(cast(Dispute.id, String)).where(Dispute.orderId.in_(order_ids))
+        reports = select(cast(Report.id, String)).where(
+            Report.reporterId.in_(created) | Report.targetUserId.in_(created)
+        )
+        db.execute(
+            delete(Notification).where(
+                Notification.userId.in_(created)
+                | Notification.data["senderId"].as_string().in_([str(user_id) for user_id in created])
+                | Notification.data["listingId"].as_string().in_([str(listing_id) for listing_id in listing_ids])
+                | Notification.data["orderId"].as_string().in_([str(order_id) for order_id in order_ids])
+                | Notification.data["disputeId"].as_string().in_(disputes)
+                | Notification.data["reportId"].as_string().in_(reports)
+            )
         )
 
         db.execute(delete(PriceOffer).where(PriceOffer.listingId.in_(listing_ids)))
@@ -200,11 +211,6 @@ def make_user(client):
         db.execute(
             delete(AuditLog).where(
                 AuditLog.adminId.in_(created) | AuditLog.target.in_(targets)
-            )
-        )
-        db.execute(
-            delete(Notification).where(
-                Notification.userId.in_(created) | (Notification.id > notif_before)
             )
         )
         db.execute(
