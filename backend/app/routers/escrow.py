@@ -83,7 +83,7 @@ def refund(
     if escrow.status != "HELD":
         raise ApiError(400, f"Khoản ký quỹ đang ở trạng thái {escrow.status}")
 
-    order = db.execute(select(Order).where(Order.id == escrow.orderId)).scalar_one()
+    order = db.execute(select(Order).where(Order.id == escrow.orderId).with_for_update()).scalar_one()
     was_shipping = order.status == "SHIPPING"
     is_admin = "ADMIN_FINANCE" in user.roles
     is_seller_cancel = user.id == order.sellerId
@@ -105,23 +105,20 @@ def refund(
     if returning is not None and returning.status not in ("REJECTED", "CANCELLED"):
         raise ApiError(409, "Phải hoàn tiền qua tiến trình trả hàng")
 
-    current = db.execute(select(Escrow).where(Escrow.id == escrow.id)).scalar_one_or_none()
-    if current is None or current.status != "HELD":
-        raise ApiError(409, "Khoản ký quỹ không còn khả dụng")
-
-    refunded = db.execute(
+    refunded_amount = db.execute(
         update(Escrow)
         .where(Escrow.id == escrow.id, Escrow.status == "HELD")
         .values(status="REFUNDED", releasedAt=now())
-    )
-    if refunded.rowcount == 0:
+        .returning(Escrow.amount)
+    ).scalar_one_or_none()
+    if refunded_amount is None:
         raise ApiError(409, "Khoản ký quỹ vừa được xử lý, vui lòng tải lại")
 
     apply_wallet(
         db,
         order.buyerId,
         "REFUND",
-        current.amount,
+        refunded_amount,
         order.code,
         f"Hoàn cọc: {payload.reason}",
     )
@@ -136,11 +133,11 @@ def refund(
         order.buyerId,
         "ESCROW",
         "Đã hoàn tiền cọc",
-        f"{vnd(current.amount)}đ đã được hoàn về ví",
+        f"{vnd(refunded_amount)}đ đã được hoàn về ví",
         {"orderId": escrow.orderId},
     )
     db.commit()
-    return {"message": "Hoàn cọc thành công", "refundedAmount": current.amount}
+    return {"message": "Hoàn cọc thành công", "refundedAmount": refunded_amount}
 
 
 @router.get("/mine")
