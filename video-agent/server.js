@@ -72,10 +72,14 @@ function safeOutputDir(requested) {
 }
 
 async function runJob(job) {
+  if (job.status !== 'queued') return;
   job.status = 'running';
+  const isLive = () => job.status === 'running';
   try {
     const p = getPage();
-    if (!(await ensureLogin(p, { waitMs: 5 * 60e3 }))) throw new Error('Chưa đăng nhập Muse — chạy "node login.js" trong video-agent để đăng nhập');
+    const loggedIn = await ensureLogin(p, { waitMs: 5 * 60e3 });
+    if (!isLive()) return;
+    if (!loggedIn) throw new Error('Chưa đăng nhập Muse — chạy "node login.js" trong video-agent để đăng nhập');
     const saved = await runTask(
       {
         kind: 'video',
@@ -91,18 +95,21 @@ async function runJob(job) {
         outputDir: job.outputDir,
         loadImage: async (img) => ({ mimeType: img.mimeType, dataBase64: img.dataBase64 }),
         update: (patch) => Object.assign(job, patch, { step: patch.step || job.step }),
-        isLive: () => job.status === 'running',
+        isLive,
         limits: { image: 5, video: 15 },
       },
     );
+    if (!isLive()) return;
     if (!saved || !saved.length) throw new Error('Không nhận được file video');
     const file = saved[0];
     // Quality gate: file phải có luồng video và dài tối thiểu 2 giây
     const check = await verifier.check({ file, ffprobe: ffprobePath(), need: { minSecs: MIN_VIDEO_SECS } });
+    if (!isLive()) return;
     if (!check.ok) throw new Error('Video không đạt: ' + check.problems.join('; '));
     job.file = file;
     job.status = 'done';
   } catch (e) {
+    if (!isLive()) return;
     job.error = e.message;
     job.status = 'failed';
   } finally {
