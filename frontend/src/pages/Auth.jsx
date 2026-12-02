@@ -71,9 +71,8 @@ function FieldError({ message }) {
 
 /* ---------------- login ---------------- */
 export function Login() {
-  const { loggedIn, signIn } = useSession();
+  const { loggedIn, signIn, hasRole } = useSession();
   const toast = useToast();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [email, setEmail] = useState('buyer@nola2hand.vn');
   const [password, setPassword] = useState('123456');
@@ -84,13 +83,9 @@ export function Login() {
   const nextParam = params.get('next') || '/';
   const next = nextParam.startsWith('#') ? nextParam.slice(1) : nextParam;
 
-  async function complete(result, message) {
+  function complete(result, message) {
     signIn(result.token, result.user);
     toast(message, 'ok');
-    const admin = (result.user?.roles || []).some((role) =>
-      ['ADMIN_FINANCE', 'ADMIN_CONTENT'].includes(role),
-    );
-    navigate(next !== '/' ? next : admin ? '/admin' : '/');
   }
 
   async function submit(event) {
@@ -103,7 +98,7 @@ export function Login() {
         auth: false,
         body: { email: email.trim(), password },
       });
-      await complete(result, 'Đăng nhập thành công!');
+      complete(result, 'Đăng nhập thành công!');
     } catch (error) {
       toast(error.message, 'err');
     } finally {
@@ -144,7 +139,7 @@ export function Login() {
               auth: false,
               body: { idToken: response.credential },
             });
-            await complete(result, 'Đăng nhập Google thành công! 👋');
+            complete(result, 'Đăng nhập Google thành công! 👋');
           } catch (error) {
             toast(error.message, 'err');
           }
@@ -167,7 +162,10 @@ export function Login() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [googleClientId]);
 
-  if (loggedIn) return <Navigate to="/" replace />;
+  if (loggedIn) {
+    const destination = hasRole('ADMIN_FINANCE', 'ADMIN_CONTENT') ? '/admin' : next;
+    return <Navigate to={destination} replace />;
+  }
 
   return (
     <div className="auth-wrap">
