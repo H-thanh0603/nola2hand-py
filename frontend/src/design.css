@@ -179,3 +179,17 @@ body:has(#comparison-tray:not([hidden])) #toast-root{bottom:100px}
   .catalog-home .catalog-sidebar{display:grid}
   .catalog-home .catalog-products .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Trang chủ: Bán chạy / Xem nhiều */
+.home-shelf{padding-top:26px}.home-shelf .pgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.shelf-item{position:relative;display:flex;flex-direction:column;gap:6px}
+.shelf-rank{position:absolute;top:8px;left:8px;z-index:2;background:#1f6b45;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px}
+.shelf-badge{font-size:11px;color:var(--muted,#5f7366);padding:0 4px}
+.no-match-suggest{margin-top:22px}.no-match-suggest h3{margin:0 0 12px}
+/* Phân trang có số */
+.catalog-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+.page-numbers{display:inline-flex;gap:6px;align-items:center}.page-numbers .btn{min-width:36px}.page-gap{padding:0 2px}.page-total{font-size:12px;opacity:.7}
+/* Autocomplete */
+.search-suggest mark{background:#fff3b0;color:inherit;border-radius:3px;padding:0 1px}
+.search-suggest .suggest-ico{display:grid;place-items:center;width:38px;height:38px;font-size:20px}
+@media(max-width:1000px){.home-shelf .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}

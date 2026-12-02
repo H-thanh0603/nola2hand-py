@@ -6,6 +6,25 @@ import { useSession } from '../session';
 import { Avatar, Icon, useToast } from '../ui';
 import { fmtVND, img, onImgError } from '../utils';
 
+// Bỏ dấu + hạ chữ thường, giữ nguyên độ dài để định vị đoạn khớp.
+const fold = (text) =>
+  [...text]
+    .map((ch) => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()[0] || ch)
+    .join('');
+
+function Highlight({ text, query }) {
+  const needle = fold(query.trim());
+  const at = needle ? fold(text).indexOf(needle) : -1;
+  if (at < 0) return <b>{text}</b>;
+  return (
+    <b>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + needle.length)}</mark>
+      {text.slice(at + needle.length)}
+    </b>
+  );
+}
+
 export function Topbar() {
   const { user, hasRole } = useSession();
   return (
@@ -94,11 +113,11 @@ export function Header() {
     if (!suggestionsOpen) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      const params = new URLSearchParams({ q: q.trim(), limit: 6 });
+      const params = new URLSearchParams({ q: q.trim(), limit: 8 });
       if (selectedCategory) params.set('categoryId', selectedCategory.id);
-      api('/listings?' + params, { auth: false })
+      api('/listings/suggest?' + params, { auth: false })
         .then((result) => {
-          if (live) setSuggest(result.data || []);
+          if (live) setSuggest(result.suggestions || []);
         })
         .catch(() => {});
     }, 300);
@@ -113,6 +132,12 @@ export function Header() {
     if (query) params.set('q', query);
     const suffix = params.toString() ? '?' + params.toString() : '';
     return slug ? `/category/${encodeURIComponent(slug)}${suffix}` : `/${suffix}`;
+  }
+
+  function pick(item) {
+    setShowSuggest(false);
+    if (item.type === 'category') navigate(destination(item.slug, ''));
+    else navigate('/listing/' + item.listingId);
   }
 
   function submitSearch() {
@@ -187,8 +212,7 @@ export function Header() {
             if (event.nativeEvent.isComposing || !suggestionsOpen) return;
             if (event.key === 'Enter' && suggest[highlight]) {
               event.preventDefault();
-              navigate('/listing/' + suggest[highlight].id);
-              setShowSuggest(false);
+              pick(suggest[highlight]);
             } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
               const length = suggest.length + 1;
@@ -207,21 +231,30 @@ export function Header() {
         </button>
         {suggestionsOpen && (
           <div className="search-suggest">
-            {suggest.map((listing, index) => (
+            {suggest.map((item, index) => (
               <button
                 type="button"
-                key={listing.id}
+                key={item.type + (item.listingId || item.categoryId)}
                 className={index === highlight ? 'on' : ''}
-                onClick={() => {
-                  navigate('/listing/' + listing.id);
-                  setShowSuggest(false);
-                }}
+                onClick={() => pick(item)}
               >
-                <img src={img(listing.images?.[0]?.url)} alt="" onError={onImgError} />
-                <span>
-                  <b>{listing.title}</b>
-                  <span>{listing.isFree ? 'Cho tặng 0đ' : fmtVND(listing.price)}</span>
-                </span>
+                {item.type === 'category' ? (
+                  <>
+                    <span className="suggest-ico">📂</span>
+                    <span>
+                      <Highlight text={item.text} query={q} />
+                      <span>Danh mục</span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <img src={img(item.image)} alt="" onError={onImgError} />
+                    <span>
+                      <Highlight text={item.text} query={q} />
+                      <span>{item.isFree ? 'Cho tặng 0đ' : fmtVND(item.price)}</span>
+                    </span>
+                  </>
+                )}
               </button>
             ))}
             <button type="submit" className={highlight === suggest.length ? 'on' : ''}>

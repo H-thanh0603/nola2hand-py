@@ -27,6 +27,41 @@ const FILTER_KEYS = [
   'isFree',
 ];
 
+const SORT_OPTIONS = [
+  ['', 'Tin nổi bật'],
+  ['newest', 'Mới nhất'],
+  ['best_sellers', 'Bán chạy'],
+  ['most_viewed', 'Xem nhiều nhất'],
+  ['price_asc', 'Giá thấp đến cao'],
+  ['price_desc', 'Giá cao đến thấp'],
+];
+
+function HomeShelf({ title, subtitle, to, items, badge }) {
+  if (!items?.length) return null;
+  return (
+    <section className="wrap home-shelf">
+      <div className="section-heading">
+        <div>
+          <h2>{title}</h2>
+          <p className="muted">{subtitle}</p>
+        </div>
+        <Link className="text-link" to={to}>
+          Xem tất cả <Icon name="arrow" />
+        </Link>
+      </div>
+      <div className="pgrid">
+        {items.map((listing, index) => (
+          <div className="shelf-item" key={listing.id}>
+            <span className="shelf-rank">#{index + 1}</span>
+            <ListingCard listing={listing} />
+            <span className="shelf-badge">{badge(listing)}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 const FILTER_LABELS = {
   q: 'Từ khóa',
   condition: 'Tình trạng',
@@ -90,7 +125,7 @@ export default function Catalog() {
   const activeFilters = Object.keys(filters).length > 0;
   const urlPage = Math.max(1, Number(searchParams.get('page')) || 1);
   const sort = searchParams.get('sort') || '';
-  const home = !slug && !activeFilters && urlPage <= 1;
+  const home = !slug && !activeFilters && !sort && urlPage <= 1;
   const basePath = category ? '/category/' + category.slug : '/';
 
   const [draft, setDraft] = useState(() => readFilters(searchParams));
@@ -111,7 +146,7 @@ export default function Catalog() {
 
   const { data, loading, error } = useAsync(async () => {
     if (slug && !category) return null;
-    const [res, banners, recommended] = await Promise.all([
+    const [res, banners, recommended, bestSellers, mostViewed] = await Promise.all([
       api('/listings?' + queryString, { auth: false }),
       home
         ? api('/banners?position=HOME_HERO', { auth: false }).catch(() => [])
@@ -119,8 +154,14 @@ export default function Catalog() {
       home
         ? api('/listings/recommended?limit=8', { auth: Boolean(token) }).catch(() => null)
         : Promise.resolve(null),
+      home
+        ? api('/listings?sort=best_sellers&limit=8', { auth: false }).catch(() => null)
+        : Promise.resolve(null),
+      home
+        ? api('/listings?sort=most_viewed&limit=8', { auth: false }).catch(() => null)
+        : Promise.resolve(null),
     ]);
-    return { res, banners, recommended };
+    return { res, banners, recommended, bestSellers, mostViewed };
   }, [queryString, slug, home, token]);
 
   function setFilter(key, value) {
@@ -245,6 +286,8 @@ export default function Catalog() {
   const res = data?.res;
   const banners = data?.banners || [];
   const recommended = data?.recommended;
+  const bestSellers = data?.bestSellers?.data || [];
+  const mostViewed = data?.mostViewed?.data || [];
   const heroListing = res?.data?.[0];
   const page = Math.max(1, res?.meta?.page || 1);
 
@@ -441,6 +484,25 @@ export default function Catalog() {
         </section>
       )}
 
+      {home && (
+        <>
+          <HomeShelf
+            title="🔥 Bán chạy"
+            subtitle="Từ những gian hàng có nhiều đơn hoàn tất nhất."
+            to="/?sort=best_sellers"
+            items={bestSellers}
+            badge={(l) => (l.soldCount > 0 ? `Gian hàng đã bán ${l.soldCount} đơn` : 'Gian hàng mới')}
+          />
+          <HomeShelf
+            title="👁 Xem nhiều nhất"
+            subtitle="Những món đang được quan tâm nhiều."
+            to="/?sort=most_viewed"
+            items={mostViewed}
+            badge={(l) => `${l.views ?? 0} lượt xem`}
+          />
+        </>
+      )}
+
       <section className="wrap catalog-section" id="catalog-results">
         <div className="section-heading">
           <div>
@@ -472,10 +534,9 @@ export default function Catalog() {
               value={sort}
               onChange={(event) => setFilter('sort', event.target.value)}
             >
-              <option value="">Tin nổi bật</option>
-              <option value="newest">Mới nhất</option>
-              <option value="price_asc">Giá thấp đến cao</option>
-              <option value="price_desc">Giá cao đến thấp</option>
+              {SORT_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </select>
           </label>
         </div>
@@ -713,9 +774,23 @@ export default function Catalog() {
               )}
             </div>
 
+            {res?.noExactMatch && res?.suggestions?.length > 0 && (
+              <div className="no-match-suggest">
+                <h3>Có thể bạn quan tâm</h3>
+                <div className="pgrid">
+                  {res.suggestions.map((listing) => (
+                    <ListingCard key={listing.id} listing={listing} />
+                  ))}
+                </div>
+              </div>
+            )}
+
             <Pagination
               meta={res?.meta}
-              onPage={(next) => setFilter('page', String(next))}
+              onPage={(next) => {
+                setFilter('page', String(next));
+                document.getElementById('catalog-results')?.scrollIntoView({ behavior: 'smooth' });
+              }}
             />
           </div>
         </div>
