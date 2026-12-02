@@ -59,13 +59,13 @@ def _otp_columns(kind: str) -> tuple[str, str, str]:
 def consume_otp(db: Session, kind: str, email: str, otp: str) -> tuple[dict, User | None]:
     """Trả ({'ok': True}, user) hoặc ({'error': ...}, None) — giống consumeOtp bên Node."""
     hash_col, exp_col, att_col = _otp_columns(kind)
-    user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    user = db.execute(select(User).where(User.email == email).with_for_update()).scalar_one_or_none()
     stored_hash = getattr(user, hash_col) if user else None
     if user is None or not stored_hash:
         return {"error": "Mã OTP chưa được gửi, hãy bấm Gửi lại"}, None
 
     attempts, expires_at = getattr(user, att_col), getattr(user, exp_col)
-    if (attempts or 0) >= OTP_MAX_ATTEMPTS or (expires_at and expires_at <= now()):
+    if (attempts or 0) >= OTP_MAX_ATTEMPTS or expires_at is None or expires_at <= now():
         return {"error": "Mã OTP đã hết hạn hoặc quá số lần thử, hãy bấm Gửi lại", "expired": True}, None
 
     if _sha256(otp) != stored_hash:
@@ -81,7 +81,7 @@ def consume_otp(db: Session, kind: str, email: str, otp: str) -> tuple[dict, Use
         .where(User.id == user.id)
         .values({hash_col: None, exp_col: None, att_col: 0, User.updatedAt: now()})
     )
-    db.commit()
+    # Xóa OTP và áp dụng thay đổi tài khoản trong cùng một transaction.
     return {"ok": True}, user
 
 
@@ -449,6 +449,9 @@ def reset_password(payload: ResetPasswordIn, db: Session = Depends(get_db)):
             passwordHash=hash_password(payload.newPassword),
             passwordResetTokenHash=None,
             passwordResetExpiresAt=None,
+            passwordOtpHash=None,
+            passwordOtpExpiresAt=None,
+            passwordOtpAttempts=0,
             sessionVersion=User.sessionVersion + 1,
             updatedAt=moment,
         )
@@ -568,6 +571,9 @@ def change_password(
             sessionVersion=User.sessionVersion + 1,
             passwordResetTokenHash=None,
             passwordResetExpiresAt=None,
+            passwordOtpHash=None,
+            passwordOtpExpiresAt=None,
+            passwordOtpAttempts=0,
             updatedAt=moment,
         )
     )
