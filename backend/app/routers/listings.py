@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
-from ..services.search_engine import smart_match
+from ..services.search_engine import remove_accents, similarity, smart_match
 from ..db import get_db
 from ..deps import CurrentUser, bearer_token, current_user, require_role, verified_account
 from ..errors import ApiError
