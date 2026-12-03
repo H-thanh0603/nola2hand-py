@@ -7,8 +7,10 @@ import { fmtDate } from '../utils';
 
 export default function Chat() {
   const { loggedIn } = useSession();
+  const { userId } = useParams();
+  const [params] = useSearchParams();
   if (!loggedIn) return <Navigate to="/login" replace />;
-  return <ChatView />;
+  return <ChatView key={`${userId || ''}:${params.get('listingId') || ''}`} />;
 }
 
 function ChatView() {
@@ -25,6 +27,10 @@ function ChatView() {
   const bodyRef = useRef(null);
 
   const conversations = useAsync(() => api('/chat/conversations'), [refresh]);
+  const contact = useAsync(
+    () => userId ? api('/users/' + userId).then((result) => result.user) : Promise.resolve(null),
+    [userId],
+  );
   const thread = useAsync(
     () =>
       userId
@@ -43,14 +49,15 @@ function ChatView() {
     if (body) body.scrollTop = body.scrollHeight;
   }, [thread.data]);
 
-  const other = conversations.data?.find(
+  const selected = conversations.data?.find(
     (conversation) =>
       String(conversation.user?.id) === String(userId) &&
-      (!listingId || String(conversation.listingId || '') === String(listingId)),
-  ) ||
-    conversations.data?.find(
-      (conversation) => String(conversation.user?.id) === String(userId),
-    );
+      String(conversation.listingId || '') === String(listingId || ''),
+  );
+  const other = contact.data || selected?.user;
+  const visibleConversations = userId && other && !selected
+    ? [{ user: other, listingId, lastMessage: 'Chưa có tin nhắn', unread: 0 }, ...(conversations.data || [])]
+    : conversations.data || [];
   const blocked = Boolean(
     blocks.data?.some((blockedUser) => String(blockedUser.id) === String(userId)),
   );
@@ -58,7 +65,7 @@ function ChatView() {
   async function send(event) {
     event?.preventDefault();
     const body = draft.trim();
-    if (!body || !userId || sending) return;
+    if (!body || !userId || !other || contact.error || sending) return;
     setSending(true);
     try {
       await api('/chat/messages', {
@@ -117,7 +124,7 @@ function ChatView() {
           {conversations.error && (
             <p style={{ color: 'var(--red)' }}>{conversations.error.message}</p>
           )}
-          {conversations.data?.map((conversation) => {
+          {visibleConversations.map((conversation) => {
             if (!conversation.user) return null;
             const target =
               '/chat/' +
@@ -127,8 +134,7 @@ function ChatView() {
                 : '');
             const active =
               String(conversation.user?.id) === String(userId) &&
-              (!listingId ||
-                String(conversation.listingId || '') === String(listingId));
+              String(conversation.listingId || '') === String(listingId || '');
             return (
               <Link
                 className="card"
@@ -137,6 +143,7 @@ function ChatView() {
                   ':' +
                   (conversation.listingId || 0)
                 }
+                aria-current={active ? 'page' : undefined}
                 to={target}
                 style={{
                   padding: 12,
@@ -172,7 +179,7 @@ function ChatView() {
               </Link>
             );
           })}
-          {conversations.data && !conversations.data.length && (
+          {conversations.data && !visibleConversations.length && (
             <p className="muted" style={{ padding: 12 }}>
               Chưa có hội thoại.
             </p>
@@ -192,11 +199,18 @@ function ChatView() {
                   marginBottom: 8,
                 }}
               >
-                <b>{other?.user?.fullName || 'Hội thoại'}</b>
+                <div>
+                  <b>{other?.fullName || (contact.loading ? 'Đang tải người nhận...' : 'Người nhận không khả dụng')}</b>
+                  {listingId && (
+                    <div style={{ fontSize: 12 }}>
+                      <Link to={'/listing/' + listingId}>Xem sản phẩm đang trao đổi</Link>
+                    </div>
+                  )}
+                </div>
                 <button
                   className="btn btn-line btn-sm"
                   onClick={blockUser}
-                  disabled={blocking || blocked}
+                  disabled={blocking || blocked || !other || Boolean(contact.error)}
                 >
                   {blocked ? 'Đã chặn' : 'Chặn liên lạc'}
                 </button>
@@ -205,7 +219,8 @@ function ChatView() {
               {thread.error && (
                 <p style={{ color: 'var(--red)' }}>{thread.error.message}</p>
               )}
-              {!thread.loading && !thread.error && thread.data && (
+              {contact.error && <p role="alert" style={{ color: 'var(--red)' }}>{contact.error.message}</p>}
+              {!thread.loading && !thread.error && !contact.error && thread.data && (
                 <>
                   <div
                     id="thread-body"
@@ -250,6 +265,7 @@ function ChatView() {
                       className="input"
                       id="chat-in"
                       placeholder="Nhập tin nhắn..."
+                      disabled={!other || blocked}
                       value={draft}
                       onChange={(event) => setDraft(event.target.value)}
                       onKeyDown={(event) => {
@@ -261,7 +277,7 @@ function ChatView() {
                     />
                     <button
                       className="btn btn-green"
-                      disabled={sending || !draft.trim() || blocked}
+                      disabled={sending || !draft.trim() || blocked || !other}
                     >
                       {sending ? 'Đang gửi...' : 'Gửi'}
                     </button>
