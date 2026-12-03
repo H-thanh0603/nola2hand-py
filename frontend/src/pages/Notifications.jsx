@@ -18,7 +18,7 @@ function linkFor(notification) {
   if (data.listingId) return '/listing/' + data.listingId;
   if (data.orderId) return '/orders/' + data.orderId;
   if (data.conversationId) return '/chat';
-  if (data.offerId) return '/offers';
+  if (data.offerId) return '/offers' + (data.offerTab === 'inbox' ? '?tab=inbox' : '');
   return null;
 }
 

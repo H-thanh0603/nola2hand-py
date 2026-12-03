@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import CurrentUser, current_user
 from ..errors import ApiError
-from ..models import Notification
+from ..models import Listing, Notification, PriceOffer
 from ..pagination import paged_result, paginate
 from ..serialize import to_dict
 
@@ -40,8 +40,22 @@ def list_notifications(
         .where(Notification.userId == user.id, Notification.isRead.is_(False))
     ).scalar_one()
 
+    offer_ids = {(item.data or {}).get("offerId") for item in items} - {None}
+    offer_sellers = dict(db.execute(
+        select(PriceOffer.id, Listing.sellerId)
+        .join(Listing, Listing.id == PriceOffer.listingId)
+        .where(PriceOffer.id.in_(offer_ids))
+    ).all()) if offer_ids else {}
+    payloads = []
+    for item in items:
+        payload = to_dict(item)
+        seller_id = offer_sellers.get((item.data or {}).get("offerId"))
+        if seller_id is not None:
+            payload["data"] = {**payload["data"], "offerTab": "inbox" if seller_id == user.id else "mine"}
+        payloads.append(payload)
+
     return {
-        **paged_result([to_dict(item) for item in items], total, page["page"], page["limit"]),
+        **paged_result(payloads, total, page["page"], page["limit"]),
         "unreadCount": unread_count,
     }
 

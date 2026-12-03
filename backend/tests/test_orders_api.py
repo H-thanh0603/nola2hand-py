@@ -111,6 +111,43 @@ def test_tra_gia_va_mua_theo_gia_da_thuong_luong(make_user, client):
     assert order["status"] == "PENDING_DEPOSIT"
 
 
+def test_thong_bao_tra_gia_mo_dung_hop_thu_ke_ca_shop_cung_di_mua(make_user, client):
+    seller = make_user(["SELLER"], verified=True)
+    buyer = make_user(["SELLER"], verified=True)
+    listing = _listing(client, seller)
+
+    def latest_offer_tab(account):
+        response = client.get("/api/v1/notifications", headers=account["headers"])
+        assert response.status_code == 200, response.text
+        notification = next(item for item in response.json()["data"] if item["type"] == "OFFER")
+        return notification["data"].get("offerTab")
+
+    made = client.post(
+        f"/api/v1/listings/{listing['id']}/offers",
+        headers=buyer["headers"], json={"offeredPrice": 400_000},
+    )
+    assert made.status_code == 201, made.text
+    offer_id = made.json()["offer"]["id"]
+    assert latest_offer_tab(seller) == "inbox"
+    accepted = client.patch(
+        f"/api/v1/offers/{offer_id}", headers=seller["headers"], json={"action": "ACCEPT"},
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert latest_offer_tab(buyer) == "mine"
+
+    made_again = client.post(
+        f"/api/v1/listings/{listing['id']}/offers",
+        headers=buyer["headers"], json={"offeredPrice": 350_000},
+    )
+    assert made_again.status_code == 201, made_again.text
+    cancelled = client.patch(
+        f"/api/v1/offers/{made_again.json()['offer']['id']}",
+        headers=buyer["headers"], json={"action": "CANCEL"},
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert latest_offer_tab(seller) == "inbox"
+
+
 def test_tao_don_giu_mon_va_kiem_tra_quyen(make_user, client):
     seller = make_user(["SELLER"], verified=True)
     buyer = make_user(verified=True)
