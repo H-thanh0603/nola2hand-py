@@ -500,7 +500,7 @@ def resend_verification(payload: EmailIn, db: Session = Depends(get_db)):
         user.updatedAt = now()
         db.commit()
         send_account_email(user.email, "verify", token, otp)
-    return {"message": "Nếu tài khoản chưa xác nhận, thư xác nhận đã được tạo."}
+    return {"message": "Nếu tài khoản chưa xác nhận, thư xác nhận đã được tạo.", "emailDelivery": email_mode()}
 
 
 @router.post("/verify-otp", dependencies=[Depends(mail_limit(30))])

@@ -17,6 +17,7 @@ from sqlalchemy import delete, select, update
 
 from app.config import settings
 from app.db import SessionLocal
+from app.errors import ApiError
 from app.main import create_app
 from app.models import ActionQuota, User, UserRole, Wallet
 from app.utils import now
@@ -25,7 +26,10 @@ MAIL_DIR = Path(__file__).resolve().parents[1] / ".local" / "mail"
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(settings, "resend_api_key", "")
+    monkeypatch.setattr(settings, "mail_from", "")
+    monkeypatch.setattr(settings, "node_env", "development")
     return TestClient(create_app(), raise_server_exceptions=False)
 
 
@@ -86,6 +90,47 @@ def test_dang_ky_trung_email_tra_409(client, account):
     response = _register(client, account)
     assert response.status_code == 409
     assert response.json() == {"message": "Email đã được đăng ký"}
+
+
+def test_dang_ky_gui_thu_dung_nguoi_va_link_chi_dung_mot_lan(client, account, monkeypatch):
+    sent = []
+
+    def send_email(to, purpose, token, otp):
+        sent.append((to, purpose, token, otp))
+        return "EMAIL"
+
+    monkeypatch.setattr("app.routers.auth.send_account_email", send_email)
+    response = _register(client, account)
+    assert response.status_code == 201
+    assert response.json()["emailDelivery"] == "EMAIL"
+    assert len(sent) == 1
+    to, purpose, token, otp = sent[0]
+    assert (to, purpose) == (account["email"], "verify")
+    assert len(otp) == 6 and otp.isdigit()
+    assert token not in response.text
+    confirmed = client.post("/api/v1/auth/verify-email", json={"token": token})
+    assert confirmed.status_code == 200
+    with SessionLocal() as db:
+        user = db.execute(select(User).where(User.email == account["email"])).scalar_one()
+        assert user.emailVerifiedAt is not None
+    assert client.post("/api/v1/auth/verify-email", json={"token": token}).status_code == 400
+
+
+def test_dang_ky_bao_chua_gui_duoc_thu_va_cho_gui_lai(client, account, monkeypatch):
+    def fail_send(*args):
+        raise ApiError(503, "Dịch vụ email chưa gửi được thư")
+
+    with monkeypatch.context() as delivery_patch:
+        delivery_patch.setattr("app.routers.auth.send_account_email", fail_send)
+        response = _register(client, account)
+    assert response.status_code == 201
+    assert response.json()["emailDelivery"] == "FAILED"
+
+    resent = client.post("/api/v1/auth/resend-verification", json={"email": account["email"]})
+    assert resent.status_code == 200
+    assert resent.json()["emailDelivery"] == "LOCAL_OUTBOX"
+    otp = _latest_otp(set())
+    assert client.post("/api/v1/auth/verify-otp", json={"email": account["email"], "otp": otp}).status_code == 200
 
 
 def test_dang_nhap_sai_mat_khau(client, account):

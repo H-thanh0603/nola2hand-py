@@ -14,7 +14,7 @@ LOCAL_OUTBOX = Path(__file__).resolve().parents[2] / ".local" / "mail"
 
 
 def _message(purpose: str, token: str, otp: str) -> tuple[str, str]:
-    origin = settings.app_url.rstrip("/")
+    origin = settings.client_url.rstrip("/")
     link = f"{origin}/#/{'verify' if purpose == 'verify' else 'reset'}/{token}"
     subject = "Xác nhận email Nola2Hand" if purpose == "verify" else "Đặt lại mật khẩu Nola2Hand"
     text = (

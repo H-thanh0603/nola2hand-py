@@ -292,9 +292,9 @@ export function Register() {
         body: { fullName: name, email: mail, password },
       });
       signIn(result.token, { ...result.user, roles: ['BUYER'] });
-      toast(result.message, 'ok');
+      toast(result.message, result.emailDelivery === 'EMAIL' ? 'ok' : 'err');
       navigate('/verify-otp?email=' + encodeURIComponent(mail), {
-        state: { email: mail },
+        state: { email: mail, emailDelivery: result.emailDelivery },
       });
     } catch (error) {
       if (error.status === 409) setErrors({ email: error.message });
@@ -385,6 +385,7 @@ export function VerifyOtp() {
   const [otp, setOtp] = useState('');
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
+  const [emailDelivery, setEmailDelivery] = useState(location.state?.emailDelivery || '');
 
   async function submit(event) {
     event.preventDefault();
@@ -414,8 +415,10 @@ export function VerifyOtp() {
         auth: false,
         body: { email: email.trim() },
       });
-      toast(result.message, 'ok');
+      setEmailDelivery(result.emailDelivery);
+      toast(result.message, result.emailDelivery === 'EMAIL' ? 'ok' : 'err');
     } catch (error) {
+      setEmailDelivery('FAILED');
       toast(error.message, 'err');
     } finally {
       setResending(false);
@@ -425,9 +428,14 @@ export function VerifyOtp() {
   return (
     <AuthCard maxWidth={440}>
       <h2 style={{ fontSize: 24, fontWeight: 800, marginBottom: 6 }}>✉️ Nhập mã OTP</h2>
-      <p className="muted" style={{ marginBottom: 20, fontSize: 13.5 }}>
-        Mã 6 số đã gửi tới email (hiệu lực 10 phút). Chưa cấu hình mail thật thì mở
-        file mới nhất trong <b>.local/mail/</b>.
+      <p className="muted" role="status" style={{ marginBottom: 20, fontSize: 13.5 }}>
+        {emailDelivery === 'EMAIL'
+          ? 'Kiểm tra hộp thư đến và thư rác để lấy mã OTP 6 số (hiệu lực 10 phút), hoặc mở liên kết xác nhận trong thư.'
+          : emailDelivery === 'FAILED'
+            ? 'Chưa gửi được email xác nhận. Bấm Gửi lại mã để thử lại.'
+            : emailDelivery
+              ? 'Dịch vụ gửi email chưa được bật. Vui lòng thử gửi lại mã sau.'
+              : 'Nhập mã OTP 6 số trong email xác nhận, hoặc bấm Gửi lại mã.'}
       </p>
       <form onSubmit={submit}>
         <div className="form-row">

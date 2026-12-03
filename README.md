@@ -44,6 +44,25 @@ Google login dùng `GOOGLE_CLIENT_ID` trong `backend/.env`; frontend tự lấy 
 Trong Google Cloud Console, thêm `http://localhost:4000` (và `http://localhost:5173` khi chạy Vite)
 vào **Authorized JavaScript origins** của OAuth client.
 
+## Email xác nhận đăng ký
+
+Đăng ký gửi mã OTP 6 số (10 phút) và liên kết xác nhận (24 giờ) đến email của từng người đăng ký.
+Người dùng có thể xác nhận bằng một trong hai cách, hoặc bấm **Gửi lại mã** trên trang xác nhận.
+
+1. Tạo tài khoản [Resend](https://resend.com/signup) bằng `tthhaannhh06032005@gmail.com` để thử nhận thư vào Gmail này.
+2. Tạo khóa có quyền gửi email tại [API Keys](https://resend.com/api-keys), rồi điền vào `backend/.env`:
+
+   ```dotenv
+   RESEND_API_KEY="<khóa vừa tạo>"
+   MAIL_FROM="Nola2Hand <onboarding@resend.dev>"
+   CLIENT_URL="http://localhost:5173"
+   ```
+
+3. Khởi động lại backend, mở `http://localhost:5173/#/register`, đăng ký bằng Gmail trên, kiểm tra hộp thư đến và thư rác. Nếu email đã có tài khoản, mở `/#/verify-otp`, nhập email và bấm **Gửi lại mã**.
+4. Khi gửi cho người dùng khác, [xác minh tên miền gửi thư](https://resend.com/domains) rồi đổi `MAIL_FROM` sang địa chỉ thuộc tên miền đó. Địa chỉ `onboarding@resend.dev` chỉ gửi thử đến email của tài khoản Resend ([giới hạn gửi thử](https://resend.com/docs/api-reference/errors)). Đặt `CLIENT_URL` thành URL frontend thực tế khi triển khai; nếu dùng bản build do backend phục vụ, dùng `http://localhost:4000` ở máy local.
+
+Không commit khóa API. Khi chưa cấu hình Resend trong development, thư chỉ lưu tại `backend/.local/mail/`, không gửi đến Gmail. Production báo dịch vụ chưa cấu hình.
+
 ## Tạo video quảng bá 10 giây (tuỳ chọn)
 
 Người bán vào **Kênh người bán → Video quảng bá** để dựng video dọc 9:16 từ tối đa 3 ảnh sản phẩm.
