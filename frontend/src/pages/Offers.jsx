@@ -96,7 +96,7 @@ function BuyOfferForm({ offer, onDone }) {
 }
 
 function OffersInner() {
-  const { hasRole } = useSession();
+  const { user, hasRole } = useSession();
   const seller = hasRole('SELLER');
   const [params, setParams] = useSearchParams();
   const tab = seller && params.get('tab') === 'inbox' ? 'inbox' : 'mine';
@@ -181,7 +181,7 @@ function OffersInner() {
         <>
           {(data?.data || []).map((offer) => {
             const expired = isExpired(offer);
-            const canBuy = offer.status === 'ACCEPTED' && !expired;
+            const canBuy = tab === 'mine' && offer.buyerId === user?.id && offer.status === 'ACCEPTED' && !expired;
             const canCancel = offer.status === 'PENDING' && !expired && tab === 'mine';
             const canHandle = offer.status === 'PENDING' && !expired && tab === 'inbox';
             return (
