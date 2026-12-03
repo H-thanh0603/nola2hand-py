@@ -1181,6 +1181,15 @@ function SellerOffers() {
             <StatusPill map={OFFER_ST} status={offer.status} /> · hết hạn{' '}
             {fmtDate(offer.expiresAt)}
           </p>
+          {offer.buyerId && offer.listingId && (
+            <Link
+              className="btn btn-line btn-sm"
+              style={{ marginRight: 8 }}
+              to={'/chat/' + offer.buyerId + '?listingId=' + offer.listingId}
+            >
+              Nhắn người mua
+            </Link>
+          )}
           {offer.status === 'PENDING' && new Date(offer.expiresAt) > new Date() && (
             <>
               <button

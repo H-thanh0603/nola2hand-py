@@ -181,6 +181,7 @@ function OffersInner() {
         <>
           {(data?.data || []).map((offer) => {
             const expired = isExpired(offer);
+            const otherUserId = tab === 'inbox' ? offer.buyerId : offer.listing?.sellerId;
             const canBuy = tab === 'mine' && offer.buyerId === user?.id && offer.status === 'ACCEPTED' && !expired;
             const canCancel = offer.status === 'PENDING' && !expired && tab === 'mine';
             const canHandle = offer.status === 'PENDING' && !expired && tab === 'inbox';
@@ -223,6 +224,11 @@ function OffersInner() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
+                  {otherUserId && otherUserId !== user?.id && offer.listingId && (
+                    <Link className="btn btn-line btn-sm" to={'/chat/' + otherUserId + '?listingId=' + offer.listingId}>
+                      {tab === 'inbox' ? 'Nhắn người mua' : 'Nhắn người bán'}
+                    </Link>
+                  )}
                   {canBuy && (
                     <button
                       type="button"
