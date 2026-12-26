@@ -287,15 +287,16 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)):
     db.commit()
 
     delivery = "FAILED"
+    delivery_error = "Chưa gửi được thư, hãy yêu cầu gửi lại xác nhận."
     try:
         delivery = send_account_email(payload.email, "verify", verification_token, otp)
-    except ApiError:
-        pass  # Thư hỏng vẫn tạo được tài khoản, giống bản Node.
+    except ApiError as error:
+        delivery_error = error.message
 
     message = {
         "EMAIL": "Đăng ký thành công, hãy kiểm tra email xác nhận",
         "LOCAL_OUTBOX": "Đăng ký thành công. Thư xác nhận được lưu trong hộp thư development trên máy chủ.",
-    }.get(delivery, "Tài khoản đã tạo. Chưa gửi được thư, hãy yêu cầu gửi lại xác nhận.")
+    }.get(delivery, f"Tài khoản đã tạo. {delivery_error}")
 
     return {
         "message": message,
@@ -406,7 +407,8 @@ def me(user: CurrentUser = Depends(current_user), db: Session = Depends(get_db))
 
 @router.post("/forgot-password", dependencies=[Depends(mail_limit(10))])
 def forgot_password(payload: EmailIn, db: Session = Depends(get_db)):
-    if not settings.is_development and not (settings.resend_api_key and settings.mail_from):
+    mode = email_mode()
+    if mode == "UNAVAILABLE":
         raise ApiError(503, "Dịch vụ email chưa được cấu hình")
 
     user = db.execute(select(User).where(User.email == payload.email)).scalar_one_or_none()
@@ -425,7 +427,7 @@ def forgot_password(payload: EmailIn, db: Session = Depends(get_db)):
         except ApiError:
             pass
 
-    if settings.resend_api_key and settings.mail_from:
+    if mode == "EMAIL":
         message = "Yêu cầu đã được tiếp nhận. Nếu email tồn tại, hãy kiểm tra hộp thư để nhận link đặt lại mật khẩu."
     else:
         message = "Nếu email tồn tại, thư được lưu trong hộp thư development trên máy chủ."

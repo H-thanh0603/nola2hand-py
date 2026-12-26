@@ -1,0 +1,65 @@
+/* Homepage discovery and supporting typography. */
+.marketplace-hero .home-hero {
+  background: #e8f5ef;
+  border: 0;
+  border-radius: 20px;
+  grid-template-columns: 1.1fr 1fr;
+  padding: 40px 44px;
+}
+.marketplace-hero h1 { font-size: clamp(32px, 3.7vw, 48px); line-height: 1.25; margin: 18px 0; }
+.marketplace-hero .hero-copy > p { font-size: 16px; max-width: 440px; }
+.marketplace-hero .hero-product { border: 1px solid #d8e9df; box-shadow: none; }
+.marketplace-hero .hero-product > img { height: 220px; }
+.marketplace-hero .hero-product-caption strong { font-weight: 600; font-size: 16px; }
+.marketplace-hero .visual-note { transform: none; top: 18px; right: -14px; background: #ffdc7b; color: #513d10; }
+.hero-quick-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 18px; }
+.hero-quick-links a { color: #32634f; font-size: 13px; text-decoration-color: #a0c9b5; }
+.hero-quick-links a:hover { color: var(--green-dark); text-decoration-thickness: 2px; }
+.marketplace-hero .hero-benefits { margin-top: 20px; }
+.home-categories { padding-top: 24px; }
+.home-categories .catcard { min-height: 118px; padding: 16px; }
+.home-categories .catcard .e { margin-bottom: 8px; }
+.home-categories .catcard > span:last-child { display: none; }
+@media (max-width: 1000px) {
+  .marketplace-hero .home-hero { padding: 28px; gap: 24px; }
+  .marketplace-hero .hero-product > img { height: 190px; }
+}
+@media (max-width: 760px) {
+  .marketplace-hero .home-hero { grid-template-columns: 1fr; padding: 26px 22px 20px; gap: 24px; }
+  .marketplace-hero h1 { font-size: 34px; }
+  .marketplace-hero .hero-copy > p { font-size: 14px; }
+  .marketplace-hero .hero-product > img { width: 110px; height: 120px; }
+  .marketplace-hero .hero-product-caption strong { font-size: 14px; }
+  .marketplace-hero .visual-note { right: 0; top: -12px; font-size: 10px; }
+  .hero-quick-links { gap: 8px 14px; }
+  .hero-quick-links a { min-height: 30px; display: inline-flex; align-items: center; font-size: 12px; }
+  .home-categories .catcard { min-height: 105px; padding: 13px 10px; }
+}
+@media (max-width: 370px) {
+  .marketplace-hero h1 { font-size: 30px; }
+  .marketplace-hero .home-hero { padding-inline: 18px; }
+}
+
+/* Slightly larger supporting text, without scaling images or the page layout. */
+body[data-page=home] { font-size: 15px; }
+body[data-page=home] .product-title { font-size: 15px; min-height: 51px; }
+body[data-page=home] .product-price { font-size: 20px; }
+body[data-page=home] :is(.product-category, .pcard .badge, .compare-button) { font-size: 12px; }
+body[data-page=home] .product-meta { font-size: 11px; }
+body[data-page=home] :is(.section-heading p, .catcard b, .hero-kicker, .hero-actions .btn) { font-size: 14px; }
+body[data-page=home] :is(.hero-benefits, .trust-strip, .shelf-badge, .hero-product-caption span, .hero-product-tag) { font-size: 13px; }
+body[data-page=home] :is(.text-link, .catalog-sort, .catalog-sort .input) { font-size: 14px; }
+body[data-page=home] #catnav a { font-size: 14px; }
+body[data-page=home] .searchbar input { font-size: 15px; }
+body[data-page=home] .header-actions .login-link { font-size: 13px; }
+@media (max-width: 760px) {
+  body[data-page=home] .product-title { font-size: 14px; min-height: 48px; }
+  body[data-page=home] .product-price { font-size: 18px; }
+  body[data-page=home] :is(.product-category, .pcard .badge) { font-size: 11px; }
+  body[data-page=home] .product-meta { font-size: 10px; }
+  body[data-page=home] :is(.compare-button, .section-heading p, .catcard b, .hero-actions .btn, .text-link, .catalog-sort, .catalog-sort .input) { font-size: 13px; }
+  body[data-page=home] :is(.hero-benefits, .hero-kicker, .hero-product-caption span, .hero-product-tag) { font-size: 12px; }
+  body[data-page=home] #catnav a { font-size: 12px; }
+  body[data-page=home] .searchbar input { font-size: 16px; }
+  body[data-page=home] .header-actions .login-link { font-size: 12px; }
+}

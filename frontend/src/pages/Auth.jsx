@@ -74,8 +74,9 @@ export function Login() {
   const { loggedIn, signIn, hasRole } = useSession();
   const toast = useToast();
   const [params] = useSearchParams();
-  const [email, setEmail] = useState('buyer@nola2hand.vn');
-  const [password, setPassword] = useState('123456');
+  const location = useLocation();
+  const [email, setEmail] = useState(location.state?.email || '');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [googleClientId, setGoogleClientId] = useState(GOOGLE_CLIENT_ID_ENV);
   const googleBox = useRef(null);
@@ -228,7 +229,7 @@ export function Login() {
           />
         )}
         <p style={{ textAlign: 'right', marginTop: 10 }}>
-          <Link to="/forgot" style={{ color: 'var(--blue)', fontSize: 13 }}>
+          <Link to="/forgot" state={{ email }} style={{ color: 'var(--blue)', fontSize: 13 }}>
             Quên mật khẩu?
           </Link>
         </p>
@@ -237,21 +238,6 @@ export function Login() {
           <Link to="/register" style={{ color: 'var(--blue)', fontWeight: 600 }}>
             Đăng ký
           </Link>
-        </p>
-        <p
-          className="muted"
-          style={{
-            fontSize: 12,
-            marginTop: 12,
-            background: 'var(--green-softer)',
-            padding: '10px 14px',
-            borderRadius: 10,
-          }}
-        >
-          Demo: buyer@nola2hand.vn · seller@nola2hand.vn · finance@nola2hand.vn ·
-          content@nola2hand.vn
-          <br />
-          Mật khẩu: <b>123456</b>
         </p>
       </div>
     </div>
@@ -294,7 +280,7 @@ export function Register() {
       signIn(result.token, { ...result.user, roles: ['BUYER'] });
       toast(result.message, result.emailDelivery === 'EMAIL' ? 'ok' : 'err');
       navigate('/verify-otp?email=' + encodeURIComponent(mail), {
-        state: { email: mail, emailDelivery: result.emailDelivery },
+        state: { email: mail, emailDelivery: result.emailDelivery, message: result.message },
       });
     } catch (error) {
       if (error.status === 409) setErrors({ email: error.message });
@@ -386,6 +372,7 @@ export function VerifyOtp() {
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
   const [emailDelivery, setEmailDelivery] = useState(location.state?.emailDelivery || '');
+  const [deliveryMessage, setDeliveryMessage] = useState(location.state?.message || '');
 
   async function submit(event) {
     event.preventDefault();
@@ -419,6 +406,7 @@ export function VerifyOtp() {
       toast(result.message, result.emailDelivery === 'EMAIL' ? 'ok' : 'err');
     } catch (error) {
       setEmailDelivery('FAILED');
+      setDeliveryMessage(error.message);
       toast(error.message, 'err');
     } finally {
       setResending(false);
@@ -432,7 +420,7 @@ export function VerifyOtp() {
         {emailDelivery === 'EMAIL'
           ? 'Kiểm tra hộp thư đến và thư rác để lấy mã OTP 6 số (hiệu lực 10 phút), hoặc mở liên kết xác nhận trong thư.'
           : emailDelivery === 'FAILED'
-            ? 'Chưa gửi được email xác nhận. Bấm Gửi lại mã để thử lại.'
+            ? deliveryMessage || 'Chưa gửi được email xác nhận. Bấm Gửi lại mã để thử lại.'
             : emailDelivery
               ? 'Dịch vụ gửi email chưa được bật. Vui lòng thử gửi lại mã sau.'
               : 'Nhập mã OTP 6 số trong email xác nhận, hoặc bấm Gửi lại mã.'}
@@ -539,17 +527,31 @@ export function VerifyEmail() {
 export function Forgot() {
   const toast = useToast();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const { clearSession } = useSession();
+  const [email, setEmail] = useState(location.state?.email || '');
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
   const [otp, setOtp] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const resendUntil = useRef(0);
+
+  useEffect(() => {
+    if (!cooldown) return undefined;
+    const timer = setTimeout(() => {
+      setCooldown(Math.max(0, Math.ceil((resendUntil.current - Date.now()) / 1000)));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   async function send(event) {
     event?.preventDefault();
-    if (busy) return;
+    if (busy || cooldown > 0) return;
+    setError('');
     setBusy(true);
     try {
       const result = await api('/auth/forgot-password', {
@@ -559,8 +561,11 @@ export function Forgot() {
       });
       setMessage(result.message);
       setSent(true);
+      setOtp('');
+      resendUntil.current = Date.now() + 60000;
+      setCooldown(60);
     } catch (error) {
-      toast(error.message, 'err');
+      setError(error.message);
     } finally {
       setBusy(false);
     }
@@ -568,12 +573,14 @@ export function Forgot() {
 
   async function resetOtp(event) {
     event.preventDefault();
+    if (busy) return;
+    setError('');
     if (password !== password2) {
-      toast('Mật khẩu nhập lại không khớp', 'err');
+      setError('Mật khẩu nhập lại không khớp');
       return;
     }
     if (password.length < 6 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-      toast('Mật khẩu tối thiểu 6 ký tự, có cả chữ và số', 'err');
+      setError('Mật khẩu tối thiểu 6 ký tự, có cả chữ và số');
       return;
     }
     setBusy(true);
@@ -583,10 +590,11 @@ export function Forgot() {
         auth: false,
         body: { email: email.trim(), otp: otp.trim(), newPassword: password },
       });
+      clearSession();
       toast(result.message + ' — hãy đăng nhập lại', 'ok');
-      navigate('/login');
+      navigate('/login', { replace: true, state: { email: email.trim() } });
     } catch (error) {
-      toast(error.message, 'err');
+      setError(error.message);
     } finally {
       setBusy(false);
     }
@@ -596,27 +604,32 @@ export function Forgot() {
     <AuthCard maxWidth={440}>
       <h2 style={{ fontSize: 24, fontWeight: 800, marginBottom: 6 }}>🔑 Quên mật khẩu</h2>
       <p className="muted" style={{ marginBottom: 20, fontSize: 13.5 }}>
-        Nhập email đăng ký, chúng tôi sẽ gửi mã OTP 6 số.
+        {sent ? `Nhập mã OTP đã yêu cầu cho ${email.trim()}. Mã có hiệu lực 10 phút.` : 'Nhập email đăng ký để nhận mã OTP 6 số và liên kết đặt lại mật khẩu.'}
       </p>
-      <form onSubmit={send}>
-        <div className="form-row">
-          <label className="lbl" htmlFor="fg-email">
-            Email
-          </label>
-          <input
-            className="input"
-            id="fg-email"
-            type="email"
-            required
-            placeholder="ban@email.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </div>
-        <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
-          {busy ? 'Đang gửi...' : 'Gửi mã OTP'}
-        </button>
-      </form>
+      {error && <p className="field-err" role="alert" style={{ display: 'block' }}>{error}</p>}
+      {!sent && (
+        <form onSubmit={send}>
+          <div className="form-row">
+            <label className="lbl" htmlFor="fg-email">
+              Email
+            </label>
+            <input
+              className="input"
+              id="fg-email"
+              type="email"
+              required
+              autoComplete="email"
+              autoFocus
+              placeholder="ban@email.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </div>
+          <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || cooldown > 0}>
+            {busy ? 'Đang gửi...' : cooldown > 0 ? `Gửi lại sau ${cooldown}s` : 'Gửi mã OTP'}
+          </button>
+        </form>
+      )}
       {sent && (
         <div
           className="card"
@@ -628,7 +641,7 @@ export function Forgot() {
             boxShadow: 'none',
           }}
         >
-          <p className="muted" style={{ fontSize: 13 }}>
+          <p className="muted" role="status" style={{ fontSize: 13 }}>
             {message}
           </p>
           <form onSubmit={resetOtp}>
@@ -641,6 +654,8 @@ export function Forgot() {
                 id="fg-otp"
                 required
                 inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
                 pattern="[0-9]{6}"
                 maxLength={6}
                 minLength={6}
@@ -671,15 +686,26 @@ export function Forgot() {
               type="button"
               className="btn btn-line btn-sm"
               onClick={send}
-              disabled={busy}
+              disabled={busy || cooldown > 0}
             >
-              Gửi lại mã
+              {cooldown > 0 ? `Gửi lại sau ${cooldown}s` : 'Gửi lại mã'}
+            </button>
+          </p>
+          <p style={{ textAlign: 'center', marginTop: 10 }}>
+            <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => {
+              setSent(false);
+              setError('');
+              setOtp('');
+              setPassword('');
+              setPassword2('');
+            }}>
+              Dùng email khác
             </button>
           </p>
         </div>
       )}
       <p style={{ textAlign: 'center', marginTop: 16 }}>
-        <Link to="/login" style={{ color: 'var(--blue)', fontSize: 13 }}>
+        <Link to="/login" state={{ email }} style={{ color: 'var(--blue)', fontSize: 13 }}>
           ← Quay lại đăng nhập
         </Link>
       </p>
@@ -692,6 +718,8 @@ export function Reset() {
   const { token } = useParams();
   const toast = useToast();
   const navigate = useNavigate();
+  const { clearSession } = useSession();
+  const [error, setError] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [busy, setBusy] = useState(false);
@@ -700,12 +728,14 @@ export function Reset() {
 
   async function submit(event) {
     event.preventDefault();
+    if (busy) return;
+    setError('');
     if (password !== password2) {
-      toast('Mật khẩu nhập lại không khớp', 'err');
+      setError('Mật khẩu nhập lại không khớp');
       return;
     }
     if (password.length < 6 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-      toast('Mật khẩu tối thiểu 6 ký tự, có cả chữ và số', 'err');
+      setError('Mật khẩu tối thiểu 6 ký tự, có cả chữ và số');
       return;
     }
     setBusy(true);
@@ -715,10 +745,11 @@ export function Reset() {
         auth: false,
         body: { resetToken: token, newPassword: password },
       });
+      clearSession();
       toast(result.message + ' — hãy đăng nhập lại', 'ok');
-      navigate('/login');
+      navigate('/login', { replace: true });
     } catch (error) {
-      toast(error.message, 'err');
+      setError(error.message);
     } finally {
       setBusy(false);
     }
@@ -732,6 +763,7 @@ export function Reset() {
       <p className="muted" style={{ marginBottom: 20, fontSize: 13.5 }}>
         Nhập mật khẩu mới cho tài khoản của bạn.
       </p>
+      {error && <p className="field-err" role="alert" style={{ display: 'block' }}>{error}</p>}
       <form onSubmit={submit}>
         <PasswordInput
           id="rs-pass"
@@ -749,6 +781,11 @@ export function Reset() {
           {busy ? 'Đang đổi...' : 'Đổi mật khẩu'}
         </button>
       </form>
+      <p style={{ textAlign: 'center', marginTop: 16 }}>
+        <Link to="/forgot" style={{ color: 'var(--blue)', fontSize: 13 }}>
+          Yêu cầu mã hoặc liên kết mới
+        </Link>
+      </p>
     </AuthCard>
   );
 }

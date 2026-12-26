@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { OFFER_ST } from '../constants';
 import { useSession } from '../session';
+import PromoCodeInput, { usePromoCode } from '../components/PromoCodeInput';
 import {
   ErrorState,
   Loading,
@@ -33,6 +34,7 @@ function BuyOfferForm({ offer, onDone }) {
     note: '',
   });
   const [busy, setBusy] = useState(false);
+  const promoState = usePromoCode(offer.offeredPrice);
 
   function set(key) {
     return (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -40,6 +42,8 @@ function BuyOfferForm({ offer, onDone }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (busy || promoState.busy) return;
+    if (promoState.needsApply) return toast('Áp dụng hoặc xóa mã khuyến mãi trước khi đặt hàng', 'err');
     if (!form.name.trim()) return toast('Nhập tên người nhận', 'err');
     if (!PHONE.test(form.phone.trim())) return toast('SĐT giao hàng chưa đúng (VD: 0987654321)', 'err');
     if (!form.address.trim()) return toast('Nhập địa chỉ giao hàng', 'err');
@@ -55,6 +59,7 @@ function BuyOfferForm({ offer, onDone }) {
           shipAddress: form.address.trim(),
           note: form.note,
           paymentMethod: 'MOMO_QR',
+          promoCode: promoState.promo?.code,
         },
       });
       closeModal();
@@ -88,7 +93,8 @@ function BuyOfferForm({ offer, onDone }) {
         <label className="lbl">Ghi chú</label>
         <textarea className="input" rows={2} value={form.note} onChange={set('note')} />
       </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
+      <PromoCodeInput state={promoState} disabled={busy} />
+      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || promoState.busy || promoState.needsApply}>
         {busy ? 'Đang tạo đơn...' : 'Tạo đơn hàng'}
       </button>
     </form>

@@ -128,7 +128,7 @@ def topup(
     user: CurrentUser = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    if not settings.enable_fake_topup:
+    if not settings.enable_fake_topup or settings.live_payments_enabled:
         raise ApiError(503, "Nạp tiền cần cổng thanh toán đã xác minh")
     balance = apply_wallet(
         db, user.id, "TOPUP", payload.amount, "TOPUP", f"Nạp tiền qua {payload.method}"

@@ -5,6 +5,9 @@ import { useCategoryState } from '../categories';
 import { useSession } from '../session';
 import { CATEGORY_DESIGNS, CONDITION_NAMES, DELIVERY_NAMES } from '../constants';
 import { fmtVND, img, onImgError, qs } from '../utils';
+import '../home.css';
+import SearchAutocomplete from '../components/SearchAutocomplete';
+import TrustedShops from '../components/TrustedShops';
 import {
   ErrorState,
   Icon,
@@ -30,7 +33,7 @@ const FILTER_KEYS = [
 const SORT_OPTIONS = [
   ['', 'Tin nổi bật'],
   ['newest', 'Mới nhất'],
-  ['best_sellers', 'Bán chạy'],
+  ['best_sellers', 'Gian hàng bán nhiều'],
   ['most_viewed', 'Xem nhiều nhất'],
   ['price_asc', 'Giá thấp đến cao'],
   ['price_desc', 'Giá cao đến thấp'],
@@ -39,15 +42,10 @@ const SORT_OPTIONS = [
 function HomeShelf({ title, subtitle, to, items, badge }) {
   if (!items?.length) return null;
   return (
-    <section className="wrap home-shelf">
+    <section className="wrap home-shelf" aria-label={title}>
       <div className="section-heading">
-        <div>
-          <h2>{title}</h2>
-          <p className="muted">{subtitle}</p>
-        </div>
-        <Link className="text-link" to={to}>
-          Xem tất cả <Icon name="arrow" />
-        </Link>
+        <div><h2>{title}</h2><p className="muted">{subtitle}</p></div>
+        <Link className="text-link" to={to}>Xem tất cả <Icon name="arrow" /></Link>
       </div>
       <div className="pgrid">
         {items.map((listing, index) => (
@@ -87,7 +85,7 @@ function readFilters(params) {
 const PRICE_STEPS = [
   0, 100_000, 200_000, 500_000, 1_000_000, 2_000_000, 5_000_000,
   10_000_000, 20_000_000, 50_000_000, 100_000_000, 200_000_000,
-  500_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000, 10_000_000_000,
+  500_000_000, 1_000_000_000, 2_000_000_000,
 ];
 const PRICE_MAX_INDEX = PRICE_STEPS.length - 1;
 
@@ -128,15 +126,15 @@ export default function Catalog() {
   const home = !slug && !activeFilters && !sort && urlPage <= 1;
   const basePath = category ? '/category/' + category.slug : '/';
 
-  const [draft, setDraft] = useState(() => readFilters(searchParams));
+  const [draft, setDraft] = useState(() => ({ ...readFilters(searchParams), categorySlug: slug || '' }));
   const [filterError, setFilterError] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [bannerBroken, setBannerBroken] = useState(false);
   const paramsString = searchParams.toString();
 
   useEffect(() => {
-    setDraft(readFilters(new URLSearchParams(paramsString)));
-  }, [paramsString]);
+    setDraft({ ...readFilters(new URLSearchParams(paramsString)), categorySlug: slug || '' });
+  }, [paramsString, slug]);
 
   const query = { ...filters, limit: 12 };
   if (sort) query.sort = sort;
@@ -146,23 +144,22 @@ export default function Catalog() {
 
   const { data, loading, error } = useAsync(async () => {
     if (slug && !category) return null;
-    const [res, banners, recommended, bestSellers, mostViewed] = await Promise.all([
-      api('/listings?' + queryString, { auth: false }),
-      home
-        ? api('/banners?position=HOME_HERO', { auth: false }).catch(() => [])
-        : Promise.resolve([]),
-      home
-        ? api('/listings/recommended?limit=8', { auth: Boolean(token) }).catch(() => null)
-        : Promise.resolve(null),
-      home
-        ? api('/listings?sort=best_sellers&limit=8', { auth: false }).catch(() => null)
-        : Promise.resolve(null),
-      home
-        ? api('/listings?sort=most_viewed&limit=8', { auth: false }).catch(() => null)
-        : Promise.resolve(null),
-    ]);
-    return { res, banners, recommended, bestSellers, mostViewed };
-  }, [queryString, slug, home, token]);
+    return api('/listings?' + queryString, { auth: false });
+  }, [queryString, slug]);
+  const { data: bannerData } = useAsync(
+    () => home ? api('/banners?position=HOME_HERO', { auth: false }) : [],
+    [home],
+  );
+  const { data: recommended } = useAsync(
+    () => home ? api('/listings/recommended?limit=8', { auth: Boolean(token) }) : null,
+    [home, token],
+  );
+  const { data: mostViewedData } = useAsync(
+    () => home ? api('/listings?sort=most_viewed&limit=8', { auth: false }) : null,
+    [home],
+  );
+
+  useEffect(() => setBannerBroken(false), [bannerData?.[0]?.imageUrl]);
 
   function setFilter(key, value) {
     const next = new URLSearchParams(searchParams);
@@ -221,7 +218,8 @@ export default function Catalog() {
     if (draft.deliveryMethod) next.set('deliveryMethod', draft.deliveryMethod);
     if (draft.verified === 'true') next.set('verified', 'true');
     if (sort) next.set('sort', sort);
-    setSearchParams(next);
+    const path = draft.categorySlug ? '/category/' + encodeURIComponent(draft.categorySlug) : '/';
+    navigate(path + (next.size ? '?' + next : ''));
   }
 
   async function saveSearch() {
@@ -283,11 +281,9 @@ export default function Catalog() {
   if (loading && !data) return <Loading />;
   if (error) return <ErrorState error={error} />;
 
-  const res = data?.res;
-  const banners = data?.banners || [];
-  const recommended = data?.recommended;
-  const bestSellers = data?.bestSellers?.data || [];
-  const mostViewed = data?.mostViewed?.data || [];
+  const res = data;
+  const banners = bannerData || [];
+  const mostViewed = mostViewedData?.data || [];
   const heroListing = res?.data?.[0];
   const page = Math.max(1, res?.meta?.page || 1);
 
@@ -326,7 +322,7 @@ export default function Catalog() {
             </div>
           </section>
         </div>
-      ) : activeFilters || page > 1 ? (
+      ) : activeFilters || page > 1 || sort ? (
         <div className="wrap search-intro">
           <nav className="crumbs" aria-label="Đường dẫn">
             <Link to="/">Trang chủ</Link> / Tìm sản phẩm
@@ -334,46 +330,49 @@ export default function Catalog() {
           <h1>
             {filters.q
               ? `Kết quả cho “${filters.q}”`
-              : 'Tìm món đồ phù hợp'}
+              : sort === 'best_sellers' ? 'Tin từ gian hàng bán nhiều' : 'Tìm món đồ phù hợp'}
           </h1>
           <p className="muted">
             Điều chỉnh bộ lọc để chọn đúng món bạn cần.
           </p>
         </div>
       ) : (
-        <section className="hero">
+        <section className="hero marketplace-hero">
           <div className="wrap">
             <div className="home-hero">
               <div className="hero-copy">
                 <span className="hero-kicker">
-                  <Icon name="cycle" /> Mua sắm thêm bền vững
+                  <Icon name="cycle" /> Vòng đời mới cho đồ còn tốt
                 </span>
                 <h1>
-                  Mua món mình cần.
+                  Món đồ bạn cần.
                   <br />
-                  Giữ điều đáng giá.
+                  Mức giá bạn thích.
                 </h1>
                 <p className="muted">
-                  Đồ còn tốt, giá dễ mua. Tìm món đồ hợp với bạn
-                  <br className="desktop-break" /> và trao cơ hội mới cho
-                  những điều quen thuộc.
+                  Từ chiếc laptop đi làm đến món đồ cho góc nhà.
+                  <br className="desktop-break" /> Khám phá đồ đã qua sử dụng, chọn điều hợp với mình.
                 </p>
                 <div className="hero-actions">
                   <button
                     type="button"
                     className="btn btn-green"
-                    onClick={() =>
-                      document
-                        .getElementById('catalog-results')
-                        ?.scrollIntoView({ behavior: 'smooth' })
-                    }
+                    onClick={() => {
+                      const target = document.getElementById('trusted-shops') || document.getElementById('catalog-results');
+                      target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+                    }}
                   >
-                    Khám phá sản phẩm <Icon name="arrow" />
+                    Khám phá gian hàng <Icon name="arrow" />
                   </button>
                   <Link className="btn btn-line" to="/seller">
                     Đăng tin bán đồ
                   </Link>
                 </div>
+                <nav className="hero-quick-links" aria-label="Khám phá nhanh">
+                  <Link to="/?maxPrice=500000">Dưới 500.000 đ</Link>
+                  <Link to="/?isFree=true">Cho tặng miễn phí</Link>
+                  <Link to="/?sort=newest">Tin mới đăng</Link>
+                </nav>
                 <div className="hero-benefits">
                   <span>
                     <Icon name="shield" /> Ký quỹ SafePay
@@ -387,11 +386,12 @@ export default function Catalog() {
                 {heroListing ? (
                   <Link className="hero-product" to={'/listing/' + heroListing.id}>
                     <span className="hero-product-tag">
-                      Một lựa chọn từ cộng đồng
+                      Khám phá món đồ này
                     </span>
                     <img
                       src={img(heroListing.images?.[0]?.url)}
                       alt={heroListing.title}
+                      fetchPriority="high"
                       onError={onImgError}
                     />
                     <div className="hero-product-caption">
@@ -425,7 +425,7 @@ export default function Catalog() {
                   </div>
                 )}
                 <span className="visual-note">
-                  <Icon name="heart" /> Thêm vòng đời cho đồ tốt
+                  <Icon name="cycle" /> Cũ với bạn, mới với ai đó
                 </span>
               </div>
             </div>
@@ -444,8 +444,10 @@ export default function Catalog() {
         </section>
       )}
 
-      {category || activeFilters || page > 1 ? null : (
-        <section className="wrap category-discovery">
+      {home && <TrustedShops />}
+
+      {home && (
+        <section className="wrap category-discovery home-categories">
           <div className="section-heading">
             <div>
               <h2>Bạn đang tìm gì?</h2>
@@ -487,17 +489,10 @@ export default function Catalog() {
       {home && (
         <>
           <HomeShelf
-            title="🔥 Bán chạy"
-            subtitle="Từ những gian hàng có nhiều đơn hoàn tất nhất."
-            to="/?sort=best_sellers"
-            items={bestSellers}
-            badge={(l) => (l.soldCount > 0 ? `Gian hàng đã bán ${l.soldCount} đơn` : 'Gian hàng mới')}
-          />
-          <HomeShelf
-            title="👁 Xem nhiều nhất"
+            title="Đang được quan tâm"
             subtitle="Những món đang được quan tâm nhiều."
             to="/?sort=most_viewed"
-            items={mostViewed}
+            items={mostViewed.slice(0, 4)}
             badge={(l) => `${l.views ?? 0} lượt xem`}
           />
         </>
@@ -567,13 +562,26 @@ export default function Catalog() {
                 <label className="lbl" htmlFor="filter-q">
                   Từ khóa
                 </label>
-                <input
+                <SearchAutocomplete
                   className="input"
                   id="filter-q"
+                  label="Từ khóa"
                   value={draft.q || ''}
                   placeholder="Tên món đồ..."
-                  onChange={(event) => patchDraft('q', event.target.value)}
+                  onChange={(value) => patchDraft('q', value)}
+                  categoryId={categories.find((item) => item.slug === draft.categorySlug)?.id}
+                  onSelect={(item) => item.type === 'category'
+                    ? setDraft((current) => ({ ...current, categorySlug: item.slug, q: '' }))
+                    : patchDraft('q', item.text)}
                 />
+              </div>
+              <div className="form-row">
+                <label className="lbl" htmlFor="f-category">Loại sản phẩm</label>
+                <select className="input" id="f-category" value={draft.categorySlug || ''}
+                  onChange={(event) => patchDraft('categorySlug', event.target.value)}>
+                  <option value="">Tất cả loại sản phẩm</option>
+                  {categories.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}
+                </select>
               </div>
               <div className="form-row">
                 <label className="lbl" htmlFor="f-city">

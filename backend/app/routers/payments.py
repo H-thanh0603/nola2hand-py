@@ -64,7 +64,13 @@ def _order_info(text: str) -> str:
 
 @router.get("/config")
 def payment_config():
-    return {"vnpay": settings.vnpay_enabled, "demoTopup": settings.enable_fake_topup}
+    return {
+        "vnpay": settings.vnpay_enabled,
+        "vnpayMode": ("sandbox" if "sandbox" in settings.vnpay_url else "live") if settings.vnpay_enabled else None,
+        "sepay": settings.sepay_enabled,
+        "bankQr": settings.bank_qr_enabled,
+        "demoTopup": settings.enable_fake_topup and not settings.live_payments_enabled,
+    }
 
 
 @router.post("/vnpay", status_code=201)
@@ -144,12 +150,14 @@ def _apply_to_order(db: Session, intent: PaymentIntent) -> str | None:
 
 def settle_vnpay(db: Session, params: dict[str, str]) -> tuple[str, str, PaymentIntent | None]:
     """Xử lý kết quả VNPay (IPN hoặc ReturnURL). Trả (RspCode, Message, intent)."""
+    if not settings.vnpay_enabled:
+        return "99", "Payment provider unavailable", None
     if not params.get("vnp_SecureHash"):
         return "99", "Input data required", None
     if not vnpay.verify(params):
         return "97", "Invalid signature", None
     intent = db.execute(
-        select(PaymentIntent).where(PaymentIntent.txnRef == params.get("vnp_TxnRef", ""))
+        select(PaymentIntent).where(PaymentIntent.txnRef == params.get("vnp_TxnRef", ""), PaymentIntent.provider == "VNPAY")
     ).scalar_one_or_none()
     if intent is None or params.get("vnp_TmnCode") != settings.vnpay_tmn_code:
         return "01", "Order not found", None

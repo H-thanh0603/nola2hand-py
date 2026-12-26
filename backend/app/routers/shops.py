@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..errors import ApiError
-from ..models import Category, Listing, ListingImage, Review, Role, SellerProfile, User, UserRole
+from ..models import Category, Listing, ListingImage, Order, Review, Role, SellerProfile, User, UserRole
 from ..pagination import paged_result, paginate
 from ..serialize import to_dict
 from ..services.reputation import shop_reputation
@@ -35,27 +35,39 @@ def search_shops(request: Request, db: Session = Depends(get_db)):
             )
         )
 
-    rating = SellerProfile.rating
-    rows = db.execute(
-        select(User, SellerProfile, rating)
+    reviews = (
+        select(Review.revieweeId.label("seller_id"), func.avg(Review.rating).label("rating"), func.count().label("total"))
+        .group_by(Review.revieweeId).subquery()
+    )
+    orders = (
+        select(Order.sellerId.label("seller_id"), func.count().label("total"))
+        .where(Order.status == "COMPLETED").group_by(Order.sellerId).subquery()
+    )
+    products = (
+        select(Listing.sellerId.label("seller_id"), func.count().label("total"))
+        .where(Listing.status == "ACTIVE").group_by(Listing.sellerId).subquery()
+    )
+    rating = func.coalesce(reviews.c.rating, 0.0)
+    review_count = func.coalesce(reviews.c.total, 0)
+    completed = func.coalesce(orders.c.total, 0)
+    product_count = func.coalesce(products.c.total, 0)
+    if query.get("trusted") == "true":
+        conditions.extend([User.idVerified.is_(True), rating >= 4, review_count > 0, completed > 0])
+
+    statement = (
+        select(User, SellerProfile, rating, review_count, completed, product_count)
         .outerjoin(SellerProfile, SellerProfile.userId == User.id)
+        .outerjoin(reviews, reviews.c.seller_id == User.id)
+        .outerjoin(orders, orders.c.seller_id == User.id)
+        .outerjoin(products, products.c.seller_id == User.id)
         .where(*conditions)
-        .order_by(rating.desc())
+    )
+    rows = db.execute(
+        statement.order_by(rating.desc(), review_count.desc(), completed.desc(), User.id.asc())
         .offset(page["skip"])
         .limit(page["limit"])
     ).all()
-    total = db.execute(select(func.count()).select_from(User).where(*conditions)).scalar_one()
-
-    ids = [row[0].id for row in rows]
-    counts = {}
-    if ids:
-        counts = dict(
-            db.execute(
-                select(Listing.sellerId, func.count())
-                .where(Listing.sellerId.in_(ids), Listing.status == "ACTIVE")
-                .group_by(Listing.sellerId)
-            ).all()
-        )
+    total = db.execute(select(func.count()).select_from(statement.subquery())).scalar_one()
 
     data = [
         {
@@ -63,16 +75,16 @@ def search_shops(request: Request, db: Session = Depends(get_db)):
             "shopName": (profile.shopName if profile else None) or user.fullName,
             "fullName": user.fullName,
             "avatarUrl": user.avatarUrl,
-            "rating": profile.rating if profile else 0,
-            "totalReviews": profile.totalReviews if profile else 0,
-            "totalOrders": profile.totalOrders if profile else 0,
+            "rating": float(score),
+            "totalReviews": review_total,
+            "totalOrders": completed_total,
             "responseRate": None,
             "emailVerified": bool(user.emailVerifiedAt),
             "identityVerified": user.idVerified is True,
-            "productsCount": counts.get(user.id, 0),
+            "productsCount": product_total,
             "joinedAt": user.createdAt,
         }
-        for user, profile, _ in rows
+        for user, profile, score, review_total, completed_total, product_total in rows
     ]
     return paged_result(data, total, page["page"], page["limit"])
 

@@ -1,0 +1,40 @@
+.shops-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.shop-card { display: flex; flex-direction: column; gap: 22px; padding: 24px; text-decoration: none; min-width: 0; }
+.shop-card:hover { border-color: var(--green); }
+.shop-card-heading { display: flex; align-items: center; gap: 14px; }
+.shop-card-heading > div { min-width: 0; }
+.shop-card h3 { font-size: 18px; overflow-wrap: anywhere; }
+.shop-verification { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--green-dark); margin-top: 5px; }
+.shop-verification .ui-icon { width: 15px; height: 15px; }
+.shop-card-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.shop-card-stats dt { font-size: 12px; color: var(--mut); }
+.shop-card-stats dd { display: flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 700; margin-top: 5px; }
+.shop-card-stats .ui-icon { color: var(--amber); width: 17px; height: 17px; }
+.shop-card-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; margin-top: auto; }
+.shop-card-footer > span:first-child { font-size: 12px; color: var(--mut); }
+.shop-card-footer .text-link { font-size: 13px; }
+.trusted-shops { scroll-margin-top: 110px; }
+.trusted-shops-panel { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: 32px; align-items: center; padding: 32px; background: var(--green-deep); border-radius: 18px; }
+.trusted-shops-intro h2 { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 29px; }
+.trusted-shops-intro h2 .ui-icon { color: #ffdc7b; width: 27px; height: 27px; }
+.trusted-shops-intro p { color: #c1dfd0; font-size: 14px; margin: 12px 0 16px; }
+.trusted-shops-intro .text-link { color: #ffdc7b; min-height: 44px; }
+.trusted-shops-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.trusted-shops .shop-card { background: var(--card); box-shadow: none; }
+.trusted-shops-state { color: #e0eee6; padding: 24px 0; }
+.trusted-shops-state .btn { margin-top: 12px; background: #fff; color: var(--green-dark); }
+.trusted-shops-placeholder { min-height: 210px; border: 1px solid #7db39b; border-radius: 12px; }
+@media (max-width: 1000px) {
+  .shops-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trusted-shops-panel { grid-template-columns: 1fr; gap: 20px; padding: 24px; }
+}
+@media (max-width: 600px) {
+  .shops-grid { grid-template-columns: 1fr; }
+  .shop-card { padding: 20px; }
+  .shop-card-stats { gap: 8px; }
+  .shop-card-stats dt { font-size: 11px; }
+  .shop-card-stats dd { font-size: 16px; }
+  .trusted-shops { scroll-margin-top: 150px; }
+  .trusted-shops-panel { padding: 22px 14px; }
+  .trusted-shops-intro h2 { font-size: 24px; }
+}

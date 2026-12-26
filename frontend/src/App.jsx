@@ -1,4 +1,6 @@
-import { Route, Routes } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { Link, Route, Routes } from 'react-router-dom';
+import { Loading } from './ui';
 import Layout from './Layout';
 import Catalog from './pages/Catalog';
 import Listing from './pages/Listing';
@@ -18,12 +20,15 @@ import Orders from './pages/Orders';
 import OrderDetail from './pages/OrderDetail';
 import Cart from './pages/Cart';
 import Returns from './pages/Returns';
-import { Seller, SellerEdit } from './pages/Seller';
-import Admin from './pages/Admin';
 import PaymentReturn from './pages/PaymentReturn';
+
+const Admin = lazy(() => import('./pages/Admin'));
+const Seller = lazy(() => import('./pages/Seller').then((module) => ({ default: module.Seller })));
+const SellerEdit = lazy(() => import('./pages/Seller').then((module) => ({ default: module.SellerEdit })));
 
 export default function App() {
   return (
+    <Suspense fallback={<Loading />}>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Catalog />} />
@@ -61,7 +66,15 @@ export default function App() {
         <Route path="admin" element={<Admin />} />
         <Route path="admin/:tab" element={<Admin />} />
         <Route path="admin/orders/:id" element={<Admin />} />
+        <Route path="*" element={
+          <div className="wrap empty">
+            <h1>Không tìm thấy trang</h1>
+            <p>Đường dẫn có thể đã thay đổi. Bạn có thể tiếp tục tìm đồ từ trang chủ.</p>
+            <Link className="btn btn-green" to="/">Về trang chủ</Link>
+          </div>
+        } />
       </Route>
     </Routes>
+    </Suspense>
   );
 }

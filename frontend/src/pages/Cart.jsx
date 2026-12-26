@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api, notifyCartCount } from '../api';
 import { useSession } from '../session';
+import PromoCodeInput, { usePromoCode } from '../components/PromoCodeInput';
 import {
   ErrorState,
   Loading,
@@ -24,9 +25,12 @@ function CheckoutForm({ items, promo, onDone }) {
     phone: user?.phone || '',
     address: '',
     note: '',
-    paymentMethod: 'VNPAY',
+    paymentMethod: 'SAFEPAY_WALLET',
   });
   const [busy, setBusy] = useState(false);
+  const subtotal = items.reduce((sum, { listing }) => sum + (listing.isFree ? 0 : listing.price), 0);
+  const promoState = usePromoCode(subtotal, promo);
+  const { data: paymentConfig } = useAsync(() => api('/payments/config', { auth: false }));
 
   function set(key) {
     return (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -34,7 +38,8 @@ function CheckoutForm({ items, promo, onDone }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || promoState.busy) return;
+    if (promoState.needsApply) return toast('Áp dụng hoặc xóa mã khuyến mãi trước khi đặt hàng', 'err');
     if (!form.name.trim()) return toast('Nhập tên người nhận', 'err');
     if (!PHONE.test(form.phone.trim())) return toast('SĐT giao hàng chưa đúng (VD: 0987654321)', 'err');
     if (!form.address.trim()) return toast('Nhập địa chỉ giao hàng', 'err');
@@ -54,7 +59,7 @@ function CheckoutForm({ items, promo, onDone }) {
             shipAddress: form.address.trim(),
             note: form.note,
             paymentMethod: form.paymentMethod,
-            promoCode: promo?.code,
+            promoCode: items.length === 1 ? promoState.promo?.code : undefined,
           },
         });
         orders.push(order);
@@ -114,17 +119,14 @@ function CheckoutForm({ items, promo, onDone }) {
       <div className="form-row">
         <label className="lbl" htmlFor="checkout-payment">Thanh toán cọc qua</label>
         <select id="checkout-payment" className="input" value={form.paymentMethod} onChange={set('paymentMethod')}>
-          <option value="VNPAY">💳 VNPay</option>
+          {paymentConfig?.vnpay && <option value="VNPAY">VNPay{paymentConfig.vnpayMode === 'sandbox' ? ' (thử nghiệm)' : ''}</option>}
           <option value="SAFEPAY_WALLET">👛 Ví SafePay</option>
-          <option value="BANK_TRANSFER">🏦 Chuyển khoản</option>
         </select>
+        {paymentConfig?.sepay && <p className="muted">Bạn có thể <Link to="/wallet" onClick={closeModal}>nạp ví SafePay qua SePay</Link> trước khi thanh toán.</p>}
       </div>
-      {promo && (
-        <p className="muted" style={{ fontSize: 12 }}>
-          Mã {promo.promo?.code}: giảm {fmtVND(promo.discount)}
-        </p>
-      )}
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
+      <PromoCodeInput state={promoState} disabled={busy || items.length !== 1} />
+      {items.length !== 1 && <p className="muted">Mã chỉ áp dụng khi đặt 1 món.</p>}
+      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || promoState.busy || promoState.needsApply}>
         {busy ? 'Đang tạo đơn...' : 'Xác nhận đặt hàng'}
       </button>
     </form>

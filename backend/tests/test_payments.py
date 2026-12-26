@@ -201,3 +201,20 @@ def test_tat_vnpay_khi_thieu_cau_hinh(client, make_user, monkeypatch):
     assert client.get("/api/v1/payments/config").json()["vnpay"] is False
     response = client.post("/api/v1/payments/vnpay", headers=user["headers"], json={"purpose": "TOPUP", "amount": 50_000})
     assert response.status_code == 503
+
+
+def test_khong_xac_nhan_callback_bang_khoa_rong(client, make_user, monkeypatch):
+    user = make_user()
+    _, query = _create(client, user, purpose='TOPUP', amount=100000)
+    monkeypatch.setattr(settings, 'vnpay_hash_secret', '')
+    assert _ipn(client, _callback(query)) == '99'
+    assert _wallet(client, user)['balance'] == 0
+
+
+def test_vnpay_live_chan_nap_tien_demo(client, make_user, monkeypatch):
+    monkeypatch.setattr(settings, 'vnpay_url', 'https://live-payment.example.test/pay')
+    monkeypatch.setattr(settings, 'enable_fake_topup', True)
+    user = make_user()
+    assert client.get('/api/v1/payments/config').json()['demoTopup'] is False
+    assert client.post('/api/v1/wallet/topup', headers=user['headers'], json={'amount': 100000}).status_code == 503
+    assert _wallet(client, user)['balance'] == 0

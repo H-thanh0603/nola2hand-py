@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
-import { ErrorState, Loading, Pagination, Avatar, useAsync } from '../ui';
+import ShopCard from '../components/ShopCard';
+import { ErrorState, Loading, Pagination, useAsync } from '../ui';
 
 export default function Shops() {
   const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get('q') || '';
+  const trusted = searchParams.get('trusted') === 'true';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
   const [draft, setDraft] = useState(q);
   const paramsString = searchParams.toString();
@@ -18,10 +20,10 @@ export default function Shops() {
     () =>
       api(
         '/shops/search?' +
-          new URLSearchParams({ q, limit: '12', page: String(page) }),
+          new URLSearchParams({ q, limit: '12', page: String(page), ...(trusted ? { trusted: 'true' } : {}) }),
         { auth: false },
       ),
-    [q, page],
+    [q, page, trusted],
   );
 
   function submit(event) {
@@ -29,6 +31,7 @@ export default function Shops() {
     const next = new URLSearchParams();
     const value = draft.trim();
     if (value) next.set('q', value);
+    if (trusted) next.set('trusted', 'true');
     setSearchParams(next);
   }
 
@@ -39,9 +42,9 @@ export default function Shops() {
 
   return (
     <div className="wrap">
-      <h1 style={{ fontSize: 23, marginBottom: 4 }}>🏪 Tìm gian hàng</h1>
+      <h1 style={{ fontSize: 23, marginBottom: 4 }}>{trusted ? 'Gian hàng uy tín' : 'Tìm gian hàng'}</h1>
       <p className="muted" style={{ marginBottom: 16 }}>
-        Khám phá các shop uy tín trên Nola2Hand.
+        {trusted ? 'Đã duyệt danh tính, có đơn hoàn tất và được người mua đánh giá từ 4/5.' : 'Khám phá các gian hàng trên Nola2Hand.'}
       </p>
       <form
         className="searchbar"
@@ -57,64 +60,27 @@ export default function Shops() {
         <button type="submit">🔍 Tìm</button>
       </form>
 
+      <label className="free-filter" style={{ marginBottom: 20 }}>
+        <input type="checkbox" checked={trusted} onChange={(event) => {
+          const next = new URLSearchParams(searchParams);
+          if (event.target.checked) next.set('trusted', 'true');
+          else next.delete('trusted');
+          next.delete('page');
+          setSearchParams(next);
+        }} /> Chỉ xem gian hàng uy tín
+      </label>
       {shops.length ? (
         <>
-          <div
-            className="pgrid"
-            style={{ gridTemplateColumns: 'repeat(3,1fr)' }}
-          >
-            {shops.map((shop) => (
-              <Link
-                key={shop.id}
-                className="card"
-                to={'/shop/' + shop.id}
-                style={{
-                  padding: 22,
-                  textAlign: 'center',
-                  textDecoration: 'none',
-                  transition: '.18s',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'center',
-                    marginBottom: 12,
-                  }}
-                >
-                  <Avatar
-                    user={{ fullName: shop.shopName, avatarUrl: shop.avatarUrl }}
-                    size={72}
-                  />
-                </div>
-                <b style={{ fontSize: 15 }}>{shop.shopName}</b>
-                <div style={{ margin: '8px 0', color: '#f59e0b', fontSize: 14 }}>
-                  ★ {Number(shop.rating || 0).toFixed(1)}{' '}
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    ({shop.totalReviews} đánh giá)
-                  </span>
-                </div>
-                <div className="muted" style={{ fontSize: 12 }}>
-                  📦 {shop.productsCount} sản phẩm ·{' '}
-                  {shop.responseRate == null
-                    ? 'Chưa đủ dữ liệu phản hồi'
-                    : 'Phản hồi ' + shop.responseRate + '%'}
-                </div>
-                <span
-                  className="btn btn-line btn-sm"
-                  style={{ marginTop: 12, display: 'inline-flex' }}
-                >
-                  Xem gian hàng
-                </span>
-              </Link>
-            ))}
+          <div className="shops-grid">
+            {shops.map((shop) => <ShopCard key={shop.id} shop={shop} />)}
           </div>
           <Pagination
             meta={data.meta}
             onPage={(next) => {
-              const params = new URLSearchParams();
+              const params = new URLSearchParams(searchParams);
               if (q) params.set('q', q);
               if (next > 1) params.set('page', String(next));
+              else params.delete('page');
               setSearchParams(params);
             }}
           />
@@ -127,7 +93,7 @@ export default function Shops() {
               Không tìm thấy gian hàng &quot;<b>{q}</b>&quot;.
             </p>
           ) : (
-            <p>Chưa có gian hàng nào.</p>
+            <p>{trusted ? 'Chưa có gian hàng đủ tiêu chí uy tín.' : 'Chưa có gian hàng nào.'}</p>
           )}
         </div>
       )}

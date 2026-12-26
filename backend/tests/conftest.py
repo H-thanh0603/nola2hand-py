@@ -14,6 +14,7 @@ from app.models import (
     AuditLog,
     BankAccount,
     Banner,
+    BankTransfer,
     CartItem,
     Category,
     Dispute,
@@ -189,6 +190,10 @@ def make_user(client):
                 | Review.revieweeId.in_(created)
             )
         )
+        db.execute(delete(BankTransfer).where(
+            BankTransfer.creditedUserId.in_(created) | BankTransfer.handledBy.in_(created)
+            | BankTransfer.intentId.in_(select(PaymentIntent.id).where(PaymentIntent.userId.in_(created)))
+        ))
         db.execute(delete(PaymentIntent).where(PaymentIntent.userId.in_(created)))
         db.execute(delete(Escrow).where(Escrow.orderId.in_(order_ids)))
         db.execute(delete(OrderTimeline).where(OrderTimeline.orderId.in_(order_ids)))
