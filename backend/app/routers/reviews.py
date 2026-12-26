@@ -217,14 +217,17 @@ def user_reviews(user_id: int, request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/mine/pending")
-def pending_reviews(user: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+def pending_reviews(request: Request, user: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+    conditions = [
+        Order.buyerId == user.id,
+        Order.status == "COMPLETED",
+        Order.id.not_in(select(Review.orderId)),
+    ]
+    if request.query_params.get("listingId"):
+        conditions.append(Order.listingId == js_parse_int(request.query_params["listingId"]))
     orders = db.execute(
         select(Order)
-        .where(
-            Order.buyerId == user.id,
-            Order.status == "COMPLETED",
-            Order.id.not_in(select(Review.orderId)),
-        )
+        .where(*conditions)
         .order_by(Order.updatedAt.desc())
     ).scalars().all()
 
@@ -330,6 +333,33 @@ def review_insights(
     }
 
 
+@router.get("/listings/{listing_id}")
+def listing_reviews(listing_id: int, request: Request, db: Session = Depends(get_db)):
+    page = paginate(dict(request.query_params))
+    conditions = [Review.listingId == listing_id, Review.type == "PRODUCT"]
+    rows = db.execute(
+        select(Review, User.fullName, User.avatarUrl)
+        .outerjoin(User, User.id == Review.reviewerId)
+        .where(*conditions)
+        .order_by(Review.createdAt.desc(), Review.id.desc())
+        .offset(page["skip"])
+        .limit(page["limit"])
+    ).all()
+    total = db.execute(select(func.count()).select_from(Review).where(*conditions)).scalar_one()
+    items = [
+        {
+            "id": review.id,
+            "rating": review.rating,
+            "comment": review.comment,
+            "sellerReply": review.sellerReply,
+            "createdAt": to_dict(review)["createdAt"],
+            "reviewer": {"fullName": full_name, "avatarUrl": avatar_url},
+        }
+        for review, full_name, avatar_url in rows
+    ]
+    return paged_result(items, total, page["page"], page["limit"])
+
+
 @router.get("/listings/{listing_id}/summary")
 def listing_review_summary(listing_id: int, db: Session = Depends(get_db)):
     reviews = db.execute(
@@ -360,7 +390,7 @@ def listing_review_summary(listing_id: int, db: Session = Depends(get_db)):
             sentiments[final_sentiment] += 1
             
         # If the reason is interesting (has keywords), save it for the UI
-        if analysis.get("reason") and analysis["reason"] != "Không có từ khóa":
+        if comment and analysis.get("reason") and analysis["reason"] != "Không có từ khóa":
             reasons.append(f"\"{comment[:30]}...\" → {analysis['reason']}")
 
     ai_summary = _generate_review_summary([

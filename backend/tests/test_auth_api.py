@@ -3,11 +3,13 @@
 Tài khoản thử có email riêng nên không đụng dữ liệu seed. Mọi thứ nó tạo ra
 (User, UserRole, Wallet, ActionQuota, thư trong .local/mail) đều bị xoá ở teardown.
 """
+import hashlib
 import json
 import re
 import time
 import uuid
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,10 +29,15 @@ MAIL_DIR = Path(__file__).resolve().parents[1] / ".local" / "mail"
 
 @pytest.fixture
 def client(monkeypatch):
+    monkeypatch.setattr(settings, "gmail_user", "")
+    monkeypatch.setattr(settings, "gmail_app_password", "")
     monkeypatch.setattr(settings, "resend_api_key", "")
     monkeypatch.setattr(settings, "mail_from", "")
     monkeypatch.setattr(settings, "node_env", "development")
-    return TestClient(create_app(), raise_server_exceptions=False)
+    return TestClient(
+        create_app(), raise_server_exceptions=False,
+        client=(f"auth-test-{uuid.uuid4().hex}", 50000),
+    )
 
 
 @pytest.fixture
@@ -116,15 +123,20 @@ def test_dang_ky_gui_thu_dung_nguoi_va_link_chi_dung_mot_lan(client, account, mo
     assert client.post("/api/v1/auth/verify-email", json={"token": token}).status_code == 400
 
 
-def test_dang_ky_bao_chua_gui_duoc_thu_va_cho_gui_lai(client, account, monkeypatch):
+@pytest.mark.parametrize("delivery_error", [
+    "Dịch vụ email chưa gửi được thư",
+    "Resend chỉ gửi thử đến email của tài khoản Resend. Cần xác minh tên miền gửi thư.",
+])
+def test_dang_ky_bao_chua_gui_duoc_thu_va_cho_gui_lai(client, account, monkeypatch, delivery_error):
     def fail_send(*args):
-        raise ApiError(503, "Dịch vụ email chưa gửi được thư")
+        raise ApiError(503, delivery_error)
 
     with monkeypatch.context() as delivery_patch:
         delivery_patch.setattr("app.routers.auth.send_account_email", fail_send)
         response = _register(client, account)
     assert response.status_code == 201
     assert response.json()["emailDelivery"] == "FAILED"
+    assert delivery_error in response.json()["message"]
 
     resent = client.post("/api/v1/auth/resend-verification", json={"email": account["email"]})
     assert resent.status_code == 200
@@ -210,6 +222,99 @@ def test_quen_mat_khau_khong_tiet_lo_email_ton_tai(client, account):
     response = client.post("/api/v1/auth/forgot-password", json={"email": f"khong-ton-tai-{uuid.uuid4().hex[:8]}@nola2hand.vn"})
     assert response.status_code == 200
     assert response.json() == {"message": "Nếu email tồn tại, thư được lưu trong hộp thư development trên máy chủ."}
+
+
+def test_quen_mat_khau_hoat_dong_voi_gmail_trong_production(client, account, monkeypatch):
+    _register(client, account)
+    monkeypatch.setattr(settings, "gmail_user", "sender@gmail.com")
+    monkeypatch.setattr(settings, "gmail_app_password", "abcdefghijklmnop")
+    monkeypatch.setattr(settings, "node_env", "production")
+    send = Mock(return_value="EMAIL")
+    monkeypatch.setattr("app.routers.auth.send_account_email", send)
+    response = client.post("/api/v1/auth/forgot-password", json={"email": account["email"]})
+    assert response.status_code == 200
+    assert "kiểm tra hộp thư" in response.json()["message"]
+    send.assert_called_once()
+    assert send.call_args.args[:2] == (account["email"], "reset")
+    absent = client.post("/api/v1/auth/forgot-password", json={"email": "not-found-" + account["email"]})
+    assert absent.json() == response.json()
+
+
+@pytest.mark.parametrize("method", ["otp", "link"])
+def test_dat_lai_mat_khau_thu_hoi_phien_va_chi_dung_ma_mot_lan(client, account, monkeypatch, method):
+    old_token = _register(client, account).json()["token"]
+    send = Mock(return_value="LOCAL_OUTBOX")
+    monkeypatch.setattr("app.routers.auth.send_account_email", send)
+    requested = client.post("/api/v1/auth/forgot-password", json={"email": account["email"].upper()})
+    assert requested.status_code == 200
+    to, purpose, token, otp = send.call_args.args
+    assert (to, purpose) == (account["email"], "reset")
+    assert token not in requested.text and otp not in requested.text
+    with SessionLocal() as db:
+        user = db.execute(select(User).where(User.email == account["email"])).scalar_one()
+        assert user.passwordResetTokenHash != token
+        assert user.passwordOtpHash != otp
+
+    new_password = "MatKhauMoi456"
+    link_body = {"resetToken": token, "newPassword": new_password}
+    otp_body = {"email": account["email"], "otp": otp, "newPassword": new_password}
+    path, body = ("reset-password-otp", otp_body) if method == "otp" else ("reset-password", link_body)
+    assert client.post(f"/api/v1/auth/{path}", json=body).status_code == 200
+    assert _login(client, account).status_code == 401
+    new_login = _login(client, account, new_password)
+    assert new_login.status_code == 200
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_login.json()['token']}"}).status_code == 200
+    assert client.post("/api/v1/auth/reset-password", json=link_body).status_code == 400
+    assert client.post("/api/v1/auth/reset-password-otp", json=otp_body).status_code == 400
+
+
+@pytest.mark.parametrize("method", ["otp", "link"])
+def test_ma_dat_lai_het_han_khong_doi_mat_khau(client, account, monkeypatch, method):
+    _register(client, account)
+    send = Mock(return_value="LOCAL_OUTBOX")
+    monkeypatch.setattr("app.routers.auth.send_account_email", send)
+    assert client.post("/api/v1/auth/forgot-password", json={"email": account["email"]}).status_code == 200
+    _, _, token, otp = send.call_args.args
+    with SessionLocal() as db:
+        db.execute(update(User).where(User.email == account["email"]).values(
+            passwordResetExpiresAt=now() - timedelta(seconds=1),
+            passwordOtpExpiresAt=now() - timedelta(seconds=1),
+        ))
+        db.commit()
+    path, body = (
+        ("reset-password-otp", {"email": account["email"], "otp": otp})
+        if method == "otp" else ("reset-password", {"resetToken": token})
+    )
+    response = client.post(f"/api/v1/auth/{path}", json={**body, "newPassword": "MatKhauMoi456"})
+    assert response.status_code == 400
+    assert "hết hạn" in response.json()["message"]
+    assert _login(client, account).status_code == 200
+
+
+def test_otp_khoa_sau_5_lan_sai_va_gui_lai_thay_ma_cu(client, account, monkeypatch):
+    _register(client, account)
+    send = Mock(return_value="LOCAL_OUTBOX")
+    monkeypatch.setattr("app.routers.auth.send_account_email", send)
+    monkeypatch.setattr("app.routers.auth._make_otp", lambda: (
+        "123456", hashlib.sha256(b"123456").hexdigest(), now() + timedelta(minutes=10),
+    ))
+    assert client.post("/api/v1/auth/forgot-password", json={"email": account["email"]}).status_code == 200
+    _, _, old_token, old_otp = send.call_args.args
+    body = {"email": account["email"], "newPassword": "MatKhauMoi456"}
+    for _ in range(5):
+        assert client.post("/api/v1/auth/reset-password-otp", json={**body, "otp": "000000"}).status_code == 400
+    locked = client.post("/api/v1/auth/reset-password-otp", json={**body, "otp": old_otp})
+    assert locked.status_code == 400
+    assert "quá số lần thử" in locked.json()["message"]
+
+    monkeypatch.setattr("app.routers.auth._make_otp", lambda: (
+        "654321", hashlib.sha256(b"654321").hexdigest(), now() + timedelta(minutes=10),
+    ))
+    assert client.post("/api/v1/auth/forgot-password", json={"email": account["email"]}).status_code == 200
+    assert client.post("/api/v1/auth/reset-password", json={"resetToken": old_token, "newPassword": body["newPassword"]}).status_code == 400
+    assert client.post("/api/v1/auth/reset-password-otp", json={**body, "otp": old_otp}).status_code == 400
+    assert client.post("/api/v1/auth/reset-password-otp", json={**body, "otp": "654321"}).status_code == 200
 
 
 def test_du_lieu_sai_tra_400_kem_chi_tiet(client):

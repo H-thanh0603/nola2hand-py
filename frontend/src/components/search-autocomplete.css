@@ -1,0 +1,10 @@
+.search-autocomplete { position: relative; min-width: 0; }
+.searchbar .search-autocomplete { position: static; display: flex; flex: 1; }
+.search-autocomplete > input { width: 100%; min-width: 0; }
+.search-suggest img { flex-shrink: 0; }
+.search-suggest .suggest-status { padding: 8px; color: var(--mut); font-size: 12px; }
+.search-suggest [role=option]:last-child { overflow-wrap: anywhere; }
+.filter-panel .search-suggest button { gap: 7px; padding: 8px 5px; }
+.filter-panel .search-suggest button b { white-space: normal; font-size: 12px; line-height: 1.5; }
+.filter-panel .search-suggest img { width: 32px; height: 32px; }
+.filter-panel .search-suggest [role=option]:last-child { font-size: 12px; }

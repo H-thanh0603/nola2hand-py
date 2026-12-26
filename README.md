@@ -49,6 +49,23 @@ vào **Authorized JavaScript origins** của OAuth client.
 Đăng ký gửi mã OTP 6 số (10 phút) và liên kết xác nhận (24 giờ) đến email của từng người đăng ký.
 Người dùng có thể xác nhận bằng một trong hai cách, hoặc bấm **Gửi lại mã** trên trang xác nhận.
 
+### Gmail SMTP — không cần tên miền riêng
+
+1. Bật xác minh 2 bước cho Gmail gửi thư, rồi tạo [mật khẩu ứng dụng](https://myaccount.google.com/apppasswords) theo [hướng dẫn Google](https://support.google.com/accounts/answer/185833?hl=vi). Không dùng mật khẩu đăng nhập Gmail.
+2. Điền vào `backend/.env` (không gửi mật khẩu vào chat, không commit):
+
+   ```dotenv
+   GMAIL_USER="your-account@gmail.com"
+   GMAIL_APP_PASSWORD="<mật khẩu ứng dụng vừa tạo>"
+   CLIENT_URL="http://localhost:5173"
+   ```
+
+3. Khởi động lại backend, đăng ký bằng một email khác hoặc vào `/#/verify-otp` và bấm **Gửi lại mã** cho tài khoản chưa xác nhận. Kiểm tra hộp thư đến và thư rác của người nhận.
+
+Gmail dùng kết nối TLS tới `smtp.gmail.com:465`. Khi đặt `GMAIL_USER`, Gmail được ưu tiên; thiếu mật khẩu hoặc gửi lỗi sẽ báo lỗi, không chuyển sang Resend. Gmail vẫn có giới hạn gửi thư của Google.
+
+### Resend — cần tên miền để gửi cho người dùng khác
+
 1. Tạo tài khoản [Resend](https://resend.com/signup) bằng `tthhaannhh06032005@gmail.com` để thử nhận thư vào Gmail này.
 2. Tạo khóa có quyền gửi email tại [API Keys](https://resend.com/api-keys), rồi điền vào `backend/.env`:
 
@@ -61,7 +78,14 @@ Người dùng có thể xác nhận bằng một trong hai cách, hoặc bấm 
 3. Khởi động lại backend, mở `http://localhost:5173/#/register`, đăng ký bằng Gmail trên, kiểm tra hộp thư đến và thư rác. Nếu email đã có tài khoản, mở `/#/verify-otp`, nhập email và bấm **Gửi lại mã**.
 4. Khi gửi cho người dùng khác, [xác minh tên miền gửi thư](https://resend.com/domains) rồi đổi `MAIL_FROM` sang địa chỉ thuộc tên miền đó. Địa chỉ `onboarding@resend.dev` chỉ gửi thử đến email của tài khoản Resend ([giới hạn gửi thử](https://resend.com/docs/api-reference/errors)). Đặt `CLIENT_URL` thành URL frontend thực tế khi triển khai; nếu dùng bản build do backend phục vụ, dùng `http://localhost:4000` ở máy local.
 
-Không commit khóa API. Khi chưa cấu hình Resend trong development, thư chỉ lưu tại `backend/.local/mail/`, không gửi đến Gmail. Production báo dịch vụ chưa cấu hình.
+Không commit khóa API. Khi chưa cấu hình Gmail hoặc Resend trong development, thư chỉ lưu tại `backend/.local/mail/`, không gửi đến Gmail. Production báo dịch vụ chưa cấu hình.
+
+## Quên mật khẩu
+
+1. Tại trang đăng nhập, chọn **Quên mật khẩu?** hoặc mở `http://localhost:5173/#/forgot`.
+2. Nhập email đăng ký, bấm **Gửi mã OTP**. Thư dùng cùng cấu hình Gmail hoặc Resend ở trên; trong development chưa cấu hình email, xem thư tại `backend/.local/mail/`.
+3. Nhập OTP và mật khẩu mới (6–72 ký tự, có chữ và số), hoặc mở liên kết trong thư. OTP có hiệu lực 10 phút, khóa sau 5 lần nhập sai; liên kết có hiệu lực 15 phút.
+4. Có thể gửi lại sau 60 giây trên giao diện; yêu cầu mới thay thế mã và liên kết cũ. Sau khi đặt lại thành công, đăng nhập bằng mật khẩu mới; các phiên đăng nhập cũ bị thu hồi.
 
 ## Tạo video quảng bá 10 giây (tuỳ chọn)
 

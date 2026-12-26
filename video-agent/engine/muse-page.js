@@ -23,7 +23,10 @@ function pageMain(CHUNK) {
     for (let n = 0; stack.length && n < 300000; n++) {
       const f = stack.pop();
       const v = f.memoizedProps?.value;
-      if (v && typeof v.sendMessage === 'function' && typeof v.ensureActiveChatSendReady === 'function') return v;
+      if (
+        v && typeof v === 'object' && typeof v.__mssProbe__ === 'undefined' &&
+        typeof v.sendMessage === 'function' && typeof v.ensureActiveChatSendReady === 'function'
+      ) return v;
       if (f.child) stack.push(f.child);
       if (f.sibling) stack.push(f.sibling);
     }

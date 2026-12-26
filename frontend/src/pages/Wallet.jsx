@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { api, payWithVnpay } from '../api';
+import { api } from '../api';
+import TopupModal from '../components/TopupModal';
 import { useSession } from '../session';
 import {
   ErrorState,
@@ -322,66 +323,6 @@ function WithdrawalCard({ request, busy, onCancel }) {
         )}
       </div>
     </article>
-  );
-}
-
-function TopupModal({ onDone }) {
-  const { closeModal } = useModal();
-  const toast = useToast();
-  const [amount, setAmount] = useState(100000);
-  const [busy, setBusy] = useState(false);
-  const { data: config, loading: configLoading } = useAsync(() => api('/payments/config', { auth: false }), []);
-
-  async function submit(event) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    try {
-      if (config?.vnpay) {
-        await payWithVnpay({ purpose: 'TOPUP', amount: +amount });
-        return;
-      }
-      const result = await api('/wallet/topup', {
-        method: 'POST',
-        body: { amount: +amount, method: 'MOMO_QR' },
-      });
-      closeModal();
-      toast(result.message, 'ok');
-      onDone();
-    } catch (error) {
-      toast(error.message, 'err');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit}>
-      <h3 style={{ marginBottom: 14 }}>＋ Nạp tiền vào ví</h3>
-      <div className="form-row">
-        <label className="lbl" htmlFor="tp-amt">
-          Số tiền (đ, tối thiểu 10.000)
-        </label>
-        <input
-          className="input"
-          id="tp-amt"
-          type="number"
-          min={10000}
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-        />
-      </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || configLoading || (config && !config.vnpay && !config.demoTopup)}>
-        {busy ? 'Đang xử lý...' : config?.vnpay ? 'Thanh toán qua VNPay' : 'Nạp tiền (demo)'}
-      </button>
-      <p className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>
-        {config?.vnpay
-          ? 'Bạn sẽ được chuyển sang cổng VNPay (QR, thẻ ATM, thẻ quốc tế). Tiền vào ví ngay khi VNPay xác nhận.'
-          : config?.demoTopup
-            ? 'Demo: tiền được cộng ngay. Cổng VNPay chưa được cấu hình.'
-            : 'Chưa có cổng thanh toán nào được cấu hình.'}
-      </p>
-    </form>
   );
 }
 

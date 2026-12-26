@@ -5,6 +5,8 @@ import { useSession } from '../session';
 import { CONDITION_NAMES, DELIVERY_NAMES } from '../constants';
 import { fmtDate, fmtVND, img, onImgError } from '../utils';
 import { toggleComparison, useComparison } from '../compare';
+import ListingReviews from '../components/ListingReviews';
+import PromoCodeInput, { usePromoCode } from '../components/PromoCodeInput';
 import {
   Avatar,
   ErrorState,
@@ -118,9 +120,12 @@ function BuyModal({ listing }) {
   const [address, setAddress] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const promoState = usePromoCode(listing.isFree ? 0 : listing.price);
 
   async function submit(event) {
     event.preventDefault();
+    if (busy || promoState.busy) return;
+    if (promoState.needsApply) return toast('Áp dụng hoặc xóa mã khuyến mãi trước khi đặt hàng', 'err');
     if (!name.trim()) {
       toast('Nhập tên người nhận', 'err');
       return;
@@ -144,6 +149,7 @@ function BuyModal({ listing }) {
           shipAddress: address,
           note,
           paymentMethod: 'MOMO_QR',
+          promoCode: promoState.promo?.code,
         },
       });
       closeModal();
@@ -214,7 +220,8 @@ function BuyModal({ listing }) {
           onChange={(event) => setNote(event.target.value)}
         />
       </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
+      <PromoCodeInput state={promoState} disabled={busy} />
+      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || promoState.busy || promoState.needsApply}>
         {busy ? 'Đang tạo đơn...' : 'Tạo đơn hàng'}
       </button>
     </form>
@@ -252,7 +259,7 @@ export default function Listing() {
     };
   }, [id]);
 
-  const { data: reviewSummary } = useAsync(
+  const { data: reviewSummary, reload: reloadReviewSummary } = useAsync(
     () => api('/reviews/listings/' + id + '/summary', { auth: false }).catch(() => null),
     [id]
   );
@@ -478,7 +485,9 @@ export default function Listing() {
                   <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--green-dark)' }}>
                     {reviewSummary.averageRating}
                   </div>
-                  <div style={{ color: '#f59e0b', fontSize: 14, letterSpacing: 2 }}>★★★★★</div>
+                  <div style={{ color: '#b45309', fontSize: 14, letterSpacing: 2 }} aria-label={`${reviewSummary.averageRating} trên 5 sao`}>
+                    {'★'.repeat(Math.round(reviewSummary.averageRating))}{'☆'.repeat(5 - Math.round(reviewSummary.averageRating))}
+                  </div>
                   <div className="muted" style={{ fontSize: 11 }}>
                     {reviewSummary.totalReviews} đánh giá
                   </div>
@@ -645,6 +654,8 @@ export default function Listing() {
           </div>
         </div>
       </div>
+
+      <ListingReviews key={id} listingId={id} onChanged={reloadReviewSummary} />
 
       {extra?.related?.length ? (
         <section style={{ marginTop: 26 }}>

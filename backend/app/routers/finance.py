@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from ..deps import CurrentUser, current_user, require_role
 from ..errors import ApiError
 from ..models import (
     AuditLog,
+    BankTransfer,
     Category,
     Dispute,
     FeeConfig,
@@ -25,13 +26,43 @@ from ..models import (
 )
 from ..pagination import js_parse_int, paged_result, paginate
 from ..serialize import to_dict
-from ..services.revenue import daily_revenue, date_range
+from ..services.revenue import category_revenue, daily_revenue, date_range
 from ..services.withdrawals import transition_withdrawal
+from ..services.payments.sepay import resolve_transfer
 from ..utils import now
 
 router = APIRouter(dependencies=[Depends(require_role("ADMIN_FINANCE"))])
 
 WITHDRAWAL_STATUSES = ("PENDING", "APPROVED", "PAID", "REJECTED", "FAILED", "CANCELLED")
+
+
+class TransferResolutionIn(BaseModel):
+    action: Literal['CREDIT', 'REFUND']
+    userId: int | None = Field(None, gt=0)
+    resolution: str = Field(min_length=10, max_length=1000)
+    refundReference: str | None = Field(None, min_length=3, max_length=150)
+
+    @field_validator('resolution', 'refundReference', mode='before')
+    @classmethod
+    def trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+@router.get('/unmatched-transfers')
+def bank_transfers(request: Request, status: Literal['UNMATCHED', 'CREDITED', 'REFUNDED'] = 'UNMATCHED', db: Session = Depends(get_db)):
+    page = paginate(dict(request.query_params))
+    condition = BankTransfer.status == status
+    rows = db.execute(select(BankTransfer).where(condition).order_by(BankTransfer.createdAt.desc(), BankTransfer.id.desc())
+                      .offset(page['skip']).limit(page['limit'])).scalars().all()
+    total = db.execute(select(func.count()).select_from(BankTransfer).where(condition)).scalar_one()
+    return paged_result([to_dict(row, exclude=('payload',)) for row in rows], total, page['page'], page['limit'])
+
+
+@router.patch('/unmatched-transfers/{transfer_id}')
+def handle_bank_transfer(transfer_id: int, payload: TransferResolutionIn,
+                         actor: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+    transfer = resolve_transfer(db, transfer_id, actor.id, payload.model_dump(exclude_none=True))
+    return to_dict(transfer, exclude=('payload',))
 
 
 class FeeIn(BaseModel):
@@ -402,6 +433,11 @@ def chart_order_status(db: Session = Depends(get_db)):
         select(Order.status, func.count()).group_by(Order.status)
     ).all()
     return [{"status": status, "count": count} for status, count in rows]
+
+
+@router.get('/charts/revenue-by-category')
+def chart_category_revenue(request: Request, db: Session = Depends(get_db)):
+    return category_revenue(db, dict(request.query_params))
 
 
 @router.get("/withdrawals")

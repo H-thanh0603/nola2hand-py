@@ -1,8 +1,11 @@
 """Test tích hợp categories, posts, shops."""
-from sqlalchemy import select
+from uuid import uuid4
+
+from sqlalchemy import select, update
 
 from app.db import SessionLocal
-from app.models import Post
+from app.models import Listing, Order, Post, Review, SellerProfile, User
+from app.utils import now
 
 
 def test_cay_danh_muc_co_con_va_so_tin(client):
@@ -144,6 +147,7 @@ def test_tim_shop_va_trang_shop(make_user, client):
     item = found["data"][0]
     assert item["shopName"] == shop_name
     assert item["productsCount"] == 0
+    assert (item['rating'], item['totalReviews'], item['totalOrders']) == (0, 0, 0)
     assert item["identityVerified"] is False
 
     detail = client.get(f"/api/v1/shops/{seller['id']}").json()
@@ -155,3 +159,57 @@ def test_tim_shop_va_trang_shop(make_user, client):
     missing = client.get("/api/v1/shops/99999999")
     assert missing.status_code == 404
     assert missing.json() == {"message": "Không tìm thấy gian hàng"}
+
+
+def test_gian_hang_uy_tin_dung_danh_gia_va_don_that(make_user, client):
+    seller = make_user(verified=True)
+    buyer = make_user()
+    name = 'qa-trusted-' + uuid4().hex[:10]
+    response = client.post('/api/v1/users/me/become-seller', headers=seller['headers'], json={'shopName': name})
+    assert response.status_code == 201, response.text
+    response = client.post('/api/v1/listings', headers=seller['headers'], json={
+        'categoryId': 1, 'title': 'Laptop kiểm tra uy tín', 'description': 'Mô tả món đồ kiểm tra đủ dài để tạo tin đăng.',
+        'price': 500000, 'condition': 'USED_GOOD', 'city': 'TP.HCM',
+        'images': ['http://localhost:4000/assets/products/dell-latitude-7480.jpg'],
+    })
+    assert response.status_code == 201, response.text
+    listing_id = response.json()['listing']['id']
+    with SessionLocal() as db:
+        db.execute(update(User).where(User.id == seller['id']).values(idVerified=True))
+        db.execute(update(Listing).where(Listing.id == listing_id).values(status='ACTIVE'))
+        db.execute(update(SellerProfile).where(SellerProfile.userId == seller['id']).values(rating=1, totalReviews=999, totalOrders=999))
+        for status in ('COMPLETED', 'CANCELLED', 'REFUNDED'):
+            order = Order(code='qa-trust-' + uuid4().hex, sellerId=seller['id'], buyerId=buyer['id'],
+                          listingId=listing_id, priceAgreed=500000, remainingAmount=500000,
+                          totalAmount=500000, status=status, updatedAt=now())
+            db.add(order)
+            db.flush()
+            if status == 'COMPLETED':
+                db.add(Review(orderId=order.id, reviewerId=buyer['id'], revieweeId=seller['id'],
+                              listingId=listing_id, rating=5, type='SELLER'))
+        db.commit()
+
+    params = {'q': name, 'trusted': 'true', 'limit': 1}
+    result = client.get('/api/v1/shops/search', params=params)
+    assert result.status_code == 200, result.text
+    item = result.json()['data'][0]
+    assert result.json()['meta']['total'] == 1
+    assert (item['rating'], item['totalReviews'], item['totalOrders'], item['productsCount']) == (5, 1, 1, 1)
+    detail = client.get(f"/api/v1/shops/{seller['id']}").json()
+    assert all(item[key] == detail[key] for key in ('rating', 'totalReviews', 'totalOrders'))
+
+    with SessionLocal() as db:
+        db.execute(update(User).where(User.id == seller['id']).values(idVerified=False))
+        db.commit()
+    assert client.get('/api/v1/shops/search', params=params).json()['meta']['total'] == 0
+    with SessionLocal() as db:
+        db.execute(update(User).where(User.id == seller['id']).values(idVerified=True))
+        db.execute(update(Review).where(Review.revieweeId == seller['id']).values(rating=3))
+        db.commit()
+    assert client.get('/api/v1/shops/search', params=params).json()['data'] == []
+    assert client.get('/api/v1/shops/search', params={'q': name}).json()['data'][0]['rating'] == 3
+    with SessionLocal() as db:
+        db.execute(update(Review).where(Review.revieweeId == seller['id']).values(rating=5))
+        db.execute(update(Order).where(Order.sellerId == seller['id']).values(status='CANCELLED'))
+        db.commit()
+    assert client.get('/api/v1/shops/search', params=params).json()['data'] == []

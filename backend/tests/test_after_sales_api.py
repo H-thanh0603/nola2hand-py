@@ -1,6 +1,7 @@
 """Test tích hợp nhóm 4: trả hàng, tranh chấp, báo cáo vi phạm, đánh giá."""
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import select, update
 
 from app.db import SessionLocal
@@ -23,7 +24,7 @@ LISTING = {
     "price": 500_000,
     "condition": "USED_GOOD",
     "city": "TP.HCM",
-    "images": ["https://cdn.example.com/qa-1.jpg"],
+    "images": ["http://localhost:4000/assets/products/dell-latitude-7480.jpg"],
     "specifications": {"brand": "Dell", "warranty": "6 tháng"},
 }
 
@@ -409,8 +410,34 @@ def test_bao_cao_vi_pham_va_xu_ly(make_user, client):
     assert client.get("/api/v1/auth/me", headers=offender["headers"]).status_code == 401
 
 
+def test_bao_cao_gian_hang_va_nguoi_dung(make_user, client):
+    buyer = make_user()
+    seller = make_user(["SELLER"])
+    admin = make_user(["ADMIN_CONTENT"])
+    report_ids = set()
+
+    for target_type in ("SHOP", "USER"):
+        response = client.post(
+            "/api/v1/reports",
+            headers=buyer["headers"],
+            json={"targetType": target_type, "targetId": seller["id"], "reason": "Báo cáo QA"},
+        )
+        assert response.status_code == 201, response.text
+        report = response.json()["report"]
+        assert report["targetType"] == target_type
+        assert report["targetUserId"] == seller["id"]
+        report_ids.add(report["id"])
+
+    response = client.get("/api/v1/reports/admin/all", headers=admin["headers"], params={"limit": 100})
+    assert response.status_code == 200, response.text
+    assert report_ids <= {report["id"] for report in response.json()["data"]}
+
+
 def test_danh_gia_va_thong_ke(make_user, client):
-    seller, buyer, listing, order = _delivered_order(client, make_user)
+    seller = _seller(make_user, client)
+    buyer = make_user(verified=True)
+    listing = _listing(client, seller)
+    order = _order(client, buyer, listing["id"])
     with SessionLocal() as db:
         db.execute(
             update(Order).where(Order.id == order["id"]).values(status="COMPLETED")
@@ -438,6 +465,7 @@ def test_danh_gia_va_thong_ke(make_user, client):
     assert review["sentiment"] == "POSITIVE"
     assert review["sentimentSource"] == "LOCAL"
     assert review["listingId"] is None
+    assert client.get(f"/api/v1/reviews/listings/{listing['id']}").json()["data"] == []
 
     with SessionLocal() as db:
         profile = db.execute(
@@ -484,6 +512,64 @@ def test_danh_gia_va_thong_ke(make_user, client):
         "/api/v1/reviews/insights", headers=admin["headers"], params={"userId": "abc"}
     )
     assert bad.status_code == 400
+
+
+@pytest.mark.parametrize("comment", ["  Sản phẩm đẹp, đúng mô tả  ", None])
+def test_danh_gia_san_pham_cong_khai(make_user, client, comment):
+    seller = _seller(make_user, client)
+    buyer = make_user(verified=True)
+    listing = _listing(client, seller)
+    order = _order(client, buyer, listing["id"])
+    url = f"/api/v1/reviews/orders/{order['id']}/reviews"
+    public_url = f"/api/v1/reviews/listings/{listing['id']}"
+    payload = {"type": "PRODUCT", "rating": 4, "comment": comment}
+
+    assert client.get(public_url).json()["meta"]["total"] == 0
+    assert client.post(url, headers=buyer["headers"], json=payload).status_code == 400
+    with SessionLocal() as db:
+        db.execute(update(Order).where(Order.id == order["id"]).values(status="COMPLETED"))
+        db.commit()
+
+    pending_url = "/api/v1/reviews/mine/pending"
+    pending = client.get(pending_url, headers=buyer["headers"], params={"listingId": listing["id"]})
+    assert [row["id"] for row in pending.json()] == [order["id"]]
+    assert client.get(pending_url, headers=buyer["headers"], params={"listingId": 999_999}).json() == []
+    assert client.post(url, headers=seller["headers"], json=payload).status_code == 403
+    for invalid in ({"rating": 0}, {"rating": 6}, {"comment": "x" * 1001}):
+        assert client.post(url, headers=buyer["headers"], json={**payload, **invalid}).status_code == 400
+    assert client.post(url, headers=buyer["headers"], json={**payload, "listingId": 999_999}).status_code == 400
+
+    created = client.post(url, headers=buyer["headers"], json=payload)
+    assert created.status_code == 201, created.text
+    review = created.json()["review"]
+    assert review["listingId"] == listing["id"]
+    assert review["type"] == "PRODUCT"
+    assert client.post(url, headers=buyer["headers"], json=payload).status_code == 400
+    assert client.get(pending_url, headers=buyer["headers"], params={"listingId": listing["id"]}).json() == []
+    detail = client.get(f"/api/v1/orders/{order['id']}", headers=buyer["headers"])
+    assert detail.json()["review"]["id"] == review["id"]
+
+    reply = client.post(
+        f"/api/v1/reviews/{review['id']}/reply",
+        headers=seller["headers"], json={"reply": "Cảm ơn bạn"},
+    )
+    assert reply.status_code == 200, reply.text
+    listed = client.get(public_url, params={"limit": 1})
+    assert listed.status_code == 200, listed.text
+    result = listed.json()
+    assert result["meta"] == {"page": 1, "limit": 1, "total": 1, "totalPages": 1}
+    item = result["data"][0]
+    assert item["comment"] == (comment.strip() if comment else None)
+    assert item["rating"] == 4
+    assert item["sellerReply"] == "Cảm ơn bạn"
+    assert item["reviewer"]["fullName"]
+    assert "email" not in item["reviewer"]
+    assert "orderId" not in item
+    assert client.get(public_url, params={"page": 2, "limit": 1}).json()["data"] == []
+    assert client.get("/api/v1/reviews/listings/999999").json()["data"] == []
+    summary = client.get(public_url + "/summary").json()
+    assert summary["totalReviews"] == 1
+    assert summary["averageRating"] == 4
 
 
 def test_chua_hoan_tat_thi_khong_danh_gia_duoc(make_user, client):

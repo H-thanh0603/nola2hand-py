@@ -4,26 +4,7 @@ import { api } from '../api';
 import { useCategories } from '../categories';
 import { useSession } from '../session';
 import { Avatar, Icon, useToast } from '../ui';
-import { fmtVND, img, onImgError } from '../utils';
-
-// Bỏ dấu + hạ chữ thường, giữ nguyên độ dài để định vị đoạn khớp.
-const fold = (text) =>
-  [...text]
-    .map((ch) => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()[0] || ch)
-    .join('');
-
-function Highlight({ text, query }) {
-  const needle = fold(query.trim());
-  const at = needle ? fold(text).indexOf(needle) : -1;
-  if (at < 0) return <b>{text}</b>;
-  return (
-    <b>
-      {text.slice(0, at)}
-      <mark>{text.slice(at, at + needle.length)}</mark>
-      {text.slice(at + needle.length)}
-    </b>
-  );
-}
+import SearchAutocomplete from './SearchAutocomplete';
 
 export function Topbar() {
   const { user, hasRole } = useSession();
@@ -50,16 +31,12 @@ export function Header() {
 
   const [category, setCategory] = useState('');
   const [q, setQ] = useState('');
-  const [suggest, setSuggest] = useState([]);
-  const [highlight, setHighlight] = useState(-1);
-  const [showSuggest, setShowSuggest] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifCount, setNotifCount] = useState(0);
   const [cartCount, setCartCount] = useState(0);
 
   const menuRef = useRef(null);
   const selectedCategory = categories.find((item) => item.slug === category);
-  const suggestionsOpen = showSuggest && q.trim().length >= 2;
 
   const activeSlug = location.pathname.startsWith('/category/')
     ? decodeURIComponent(location.pathname.split('/')[2] || '')
@@ -69,7 +46,6 @@ export function Header() {
     const params = new URLSearchParams(location.search);
     setQ(params.get('q') || '');
     setCategory(activeSlug);
-    setShowSuggest(false);
     setMenuOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, location.search]);
@@ -107,26 +83,6 @@ export function Header() {
     return () => document.removeEventListener('click', close);
   }, []);
 
-  useEffect(() => {
-    setSuggest([]);
-    setHighlight(-1);
-    if (!suggestionsOpen) return undefined;
-    let live = true;
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams({ q: q.trim(), limit: 8 });
-      if (selectedCategory) params.set('categoryId', selectedCategory.id);
-      api('/listings/suggest?' + params, { auth: false })
-        .then((result) => {
-          if (live) setSuggest(result.suggestions || []);
-        })
-        .catch(() => {});
-    }, 300);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [q, selectedCategory, suggestionsOpen]);
-
   function destination(slug, query) {
     const params = new URLSearchParams();
     if (query) params.set('q', query);
@@ -135,14 +91,12 @@ export function Header() {
   }
 
   function pick(item) {
-    setShowSuggest(false);
     if (item.type === 'category') navigate(destination(item.slug, ''));
     else navigate('/listing/' + item.listingId);
   }
 
   function submitSearch() {
     navigate(destination(category, q.trim()));
-    setShowSuggest(false);
   }
 
   async function logout() {
@@ -177,12 +131,6 @@ export function Header() {
           event.preventDefault();
           submitSearch();
         }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setShowSuggest(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setShowSuggest(false);
-        }}
       >
         <label className="sr-only" htmlFor="search-category">
           Danh mục tìm kiếm
@@ -199,69 +147,20 @@ export function Header() {
             </option>
           ))}
         </select>
-        <input
+        <SearchAutocomplete
+          key={location.pathname + location.search}
           id="q"
-          aria-label="Từ khóa tìm kiếm"
+          label="Từ khóa tìm kiếm"
           placeholder="Tìm món đồ bạn đang cần..."
           value={q}
-          onChange={(event) => {
-            setQ(event.target.value);
-            setShowSuggest(true);
-          }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || !suggestionsOpen) return;
-            if (event.key === 'Enter' && suggest[highlight]) {
-              event.preventDefault();
-              pick(suggest[highlight]);
-            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              const length = suggest.length + 1;
-              setHighlight(
-                (current) => event.key === 'ArrowDown'
-                  ? (current + 1) % length
-                  : current <= 0 ? length - 1 : current - 1,
-              );
-            }
-          }}
-          onFocus={() => setShowSuggest(true)}
+          onChange={setQ}
+          categoryId={selectedCategory?.id}
+          onSelect={pick}
         />
         <button type="submit" aria-label="Tìm kiếm">
           <Icon name="search" />
           <span>Tìm kiếm</span>
         </button>
-        {suggestionsOpen && (
-          <div className="search-suggest">
-            {suggest.map((item, index) => (
-              <button
-                type="button"
-                key={item.type + (item.listingId || item.categoryId)}
-                className={index === highlight ? 'on' : ''}
-                onClick={() => pick(item)}
-              >
-                {item.type === 'category' ? (
-                  <>
-                    <span className="suggest-ico">📂</span>
-                    <span>
-                      <Highlight text={item.text} query={q} />
-                      <span>Danh mục</span>
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <img src={img(item.image)} alt="" onError={onImgError} />
-                    <span>
-                      <Highlight text={item.text} query={q} />
-                      <span>{item.isFree ? 'Cho tặng 0đ' : fmtVND(item.price)}</span>
-                    </span>
-                  </>
-                )}
-              </button>
-            ))}
-            <button type="submit" className={highlight === suggest.length ? 'on' : ''}>
-              <Icon name="search" /> Xem tất cả kết quả cho “{q.trim()}”
-            </button>
-          </div>
-        )}
       </form>
 
       <div className="header-actions">

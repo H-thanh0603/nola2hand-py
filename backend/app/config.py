@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     app_url: str = "http://localhost:4000"
     resend_api_key: str = ""
     mail_from: str = ""
+    gmail_user: str = ""
+    gmail_app_password: str = ""
     google_client_id: str = ""
     openai_api_key: str = ""
     openai_model: str = ""
@@ -30,6 +32,11 @@ class Settings(BaseSettings):
     vnpay_hash_secret: str = ""
     vnpay_url: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
     vnpay_return_url: str = ""
+    sepay_bank_code: str = ""
+    sepay_bank_name: str = ""
+    sepay_account_number: str = ""
+    sepay_account_name: str = ""
+    sepay_webhook_secret: str = ""
 
     @field_validator("database_url")
     @classmethod
@@ -48,6 +55,18 @@ class Settings(BaseSettings):
     @property
     def vnpay_enabled(self) -> bool:
         return bool(self.vnpay_tmn_code and self.vnpay_hash_secret)
+
+    @property
+    def bank_qr_enabled(self) -> bool:
+        return all(value.strip() for value in (self.sepay_bank_code, self.sepay_bank_name, self.sepay_account_number, self.sepay_account_name))
+
+    @property
+    def sepay_enabled(self) -> bool:
+        return self.bank_qr_enabled and len(self.sepay_webhook_secret) >= 32
+
+    @property
+    def live_payments_enabled(self) -> bool:
+        return self.bank_qr_enabled or (self.vnpay_enabled and urlsplit(self.vnpay_url).hostname != 'sandbox.vnpayment.vn')
 
     @property
     def is_development(self) -> bool:

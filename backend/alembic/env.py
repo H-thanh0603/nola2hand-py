@@ -13,7 +13,8 @@ from app.db import Base
 from app import models  # noqa: F401 — nạp model để autogenerate so sánh được
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# ConfigParser dùng % để nội suy, kể cả khi % thuộc URL đã mã hóa.
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

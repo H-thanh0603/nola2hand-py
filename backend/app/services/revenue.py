@@ -2,11 +2,11 @@
 import re
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..errors import ApiError
-from ..models import Order, Wallet, WalletTransaction
+from ..models import Category, Listing, Order, Wallet, WalletTransaction
 
 
 def _parse_day(value: str) -> datetime:
@@ -31,6 +31,30 @@ def date_range(query: dict, moment: datetime | None = None) -> tuple[datetime, d
 
     end = end.replace(hour=23, minute=59, second=59, microsecond=999000)
     return start, end
+
+
+def category_revenue(db: Session, query: dict) -> dict:
+    start, end = date_range(query)
+    rows = db.execute(
+        select(Category.id, Category.name, func.sum(-WalletTransaction.amount).label('revenue'))
+        .select_from(WalletTransaction)
+        .join(Order, Order.code == WalletTransaction.reference)
+        .outerjoin(Listing, Listing.id == Order.listingId)
+        .outerjoin(Category, Category.id == Listing.categoryId)
+        .where(
+            WalletTransaction.createdAt >= start,
+            WalletTransaction.createdAt <= end,
+            WalletTransaction.status == 'SUCCESS',
+            WalletTransaction.type == 'PLATFORM_FEE',
+            WalletTransaction.amount < 0,
+        )
+        .group_by(Category.id, Category.name)
+        .order_by(func.sum(-WalletTransaction.amount).desc(), Category.id.asc())
+    ).all()
+    return {
+        'data': [{'categoryId': category_id, 'category': name or 'Chưa phân loại', 'revenue': int(amount)}
+                 for category_id, name, amount in rows],
+    }
 
 
 def daily_revenue(db: Session, query: dict, seller_id: int | None = None) -> dict:

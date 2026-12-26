@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Chart from 'chart.js/auto';
-import { api } from '../api';
+import { api, IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../api';
 import { useSession } from '../session';
 import OrderDetail from './OrderDetail';
+import UnmatchedTransfers from './UnmatchedTransfers';
 import {
   Icon,
   Avatar,
@@ -49,6 +50,7 @@ const ADMIN_TABS = {
     ['charts', '📈 Thống kê'],
     ['orders', '🧾 Đơn hàng'],
     ['transactions', '💳 Giao dịch'],
+    ['unmatched-transfers', 'Giao dịch ngoài lề'],
     ['disputes', '⚖️ Tranh chấp'],
     ['fees', '💰 Phí dịch vụ'],
     ['withdrawals', '💸 Yêu cầu rút tiền'],
@@ -66,6 +68,7 @@ const TAB_ICONS = {
   pending: 'box',
   orders: 'orders',
   transactions: 'wallet',
+  'unmatched-transfers': 'wallet',
   withdrawals: 'wallet',
   disputes: 'shield',
   fees: 'chart',
@@ -144,7 +147,7 @@ function AuditDetail({ detail }) {
 }
 
 /* ---------------- shared list ---------------- */
-function AdminList({ title, url, statuses, render, action }) {
+function AdminList({ url, statuses, render }) {
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [appliedQ, setAppliedQ] = useState('');
@@ -162,19 +165,6 @@ function AdminList({ title, url, statuses, render, action }) {
 
   return (
     <>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          flexWrap: 'wrap',
-          marginBottom: 16,
-        }}
-      >
-        <h2 style={{ margin: 0 }}>{title}</h2>
-        {action}
-      </div>
       <form className="toolbar" onSubmit={submit}>
         <label className="lbl" htmlFor="admin-search">
           Tìm kiếm
@@ -675,7 +665,6 @@ function ContentOverview() {
   const [users, reports, pending] = data;
   return (
     <>
-      <h2 style={{ marginBottom: 16 }}>📊 Tổng quan nội dung</h2>
       <div className="stat-grid">
         <div className="stat">
           <div className="t">Tổng người dùng</div>
@@ -722,7 +711,6 @@ function ContentOverview() {
 function PendingView() {
   return (
     <AdminList
-      title="📝 Tin chờ duyệt"
       url="/listings/admin/pending"
       render={(listing, reload) => <PendingCard listing={listing} onChanged={reload} />}
     />
@@ -732,7 +720,6 @@ function PendingView() {
 function ReportsView() {
   return (
     <AdminList
-      title="🚩 Báo cáo vi phạm"
       url="/reports/admin/all"
       statuses={['NEW', 'REVIEWING', 'RESOLVED', 'DISMISSED']}
       render={(report, reload) => <ReportCard report={report} onChanged={reload} />}
@@ -743,7 +730,6 @@ function ReportsView() {
 function AuditView() {
   return (
     <AdminList
-      title="📋 Nhật ký quản trị"
       url="/admin/audit"
       render={(entry) => (
         <article className="sect">
@@ -766,7 +752,6 @@ function ReviewsView() {
   if (error) return <LoadError error={error} />;
   return (
     <section className="sect">
-      <h2>⭐ Phân tích đánh giá</h2>
       <p className="muted">
         Tối đa 500 đánh giá mới nhất; nhãn ước lượng không thay thế nội dung gốc.
       </p>
@@ -853,7 +838,6 @@ function UsersView() {
 
   return (
     <>
-      <h2 style={{ marginBottom: 16 }}>👥 Người dùng</h2>
       <div className="stat-grid">
         <div className="stat">
           <div className="t">Tổng người dùng</div>
@@ -1128,15 +1112,7 @@ function PromosView() {
 
   return (
     <>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 16,
-        }}
-      >
-        <h2>🎟️ Khuyến mãi</h2>
+      <div className="admin-page-actions">
         <button className="btn btn-green btn-sm" onClick={() => edit(null)}>+ Tạo mới</button>
       </div>
       {loading ? (
@@ -1209,6 +1185,7 @@ function PromosView() {
 function BannerForm({ banner, onSaved, close }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState({
     title: banner?.title || '',
     imageUrl: banner?.imageUrl || '',
@@ -1219,8 +1196,33 @@ function BannerForm({ banner, onSaved, close }) {
   });
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
+  async function chooseImage(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES) {
+      toast('Chỉ nhận JPEG/PNG/WebP, tối đa 5MB mỗi ảnh', 'err');
+      return;
+    }
+    setUploading(true);
+    try {
+      const result = await uploadFile(file);
+      setForm((current) => ({ ...current, imageUrl: result.url }));
+    } catch (error) {
+      toast(error.message, 'err');
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function submit(event) {
     event.preventDefault();
+    if (busy || uploading) return;
+    if (!form.imageUrl) {
+      toast('Vui lòng chọn ảnh banner từ máy', 'err');
+      return;
+    }
     setBusy(true);
     try {
       const body = {
@@ -1254,8 +1256,12 @@ function BannerForm({ banner, onSaved, close }) {
         <input className="input" value={form.title} onChange={set('title')} required />
       </div>
       <div className="form-row">
-        <label className="lbl">URL ảnh *</label>
-        <input className="input" value={form.imageUrl} onChange={set('imageUrl')} placeholder="https://..." required />
+        <label className="lbl" htmlFor="banner-image">Ảnh banner *</label>
+        <input id="banner-image" className="input" type="file" accept={IMAGE_TYPES.join(',')} onChange={chooseImage} disabled={busy || uploading} aria-describedby="banner-image-help" />
+        <p id="banner-image-help" className="muted" role="status">
+          {uploading ? 'Đang tải ảnh lên…' : 'Chọn ảnh JPEG/PNG/WebP từ máy, tối đa 5MB.'}
+        </p>
+        {form.imageUrl && <img src={img(form.imageUrl)} alt="Xem trước ảnh banner" style={{ width: '100%', maxHeight: 200, objectFit: 'contain' }} />}
       </div>
       <div className="form-row">
         <label className="lbl">Vị trí</label>
@@ -1283,8 +1289,8 @@ function BannerForm({ banner, onSaved, close }) {
           ))}
         </select>
       </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
-        {banner ? 'Lưu thay đổi' : 'Tạo & kích hoạt'}
+      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy || uploading}>
+        {uploading ? 'Đang tải ảnh…' : busy ? 'Đang lưu…' : banner ? 'Lưu thay đổi' : 'Tạo & kích hoạt'}
       </button>
     </form>
   );
@@ -1321,15 +1327,7 @@ function BannersView() {
 
   return (
     <>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 16,
-        }}
-      >
-        <h2>🖼️ Banner</h2>
+      <div className="admin-page-actions">
         <button className="btn btn-green btn-sm" onClick={() => edit(null)}>+ Tạo mới</button>
       </div>
       {loading ? (
@@ -1384,7 +1382,6 @@ function FinanceOverview() {
   const k = data.kpis || {};
   return (
     <>
-      <h2 style={{ marginBottom: 16 }}>📊 Tổng quan tài chính</h2>
       <div className="stat-grid">
         <div className="stat">
           <div className="t">Doanh thu tháng này</div>
@@ -1466,6 +1463,8 @@ function FinanceOverview() {
 }
 
 /* ---------------- charts ---------------- */
+const CATEGORY_CHART_COLORS = ['#087f5b', '#2b6cb0', '#c05621', '#805ad5', '#b83280', '#047c91', '#8a6500', '#586b35'];
+
 function ChartsView() {
   const [draft, setDraft] = useState({
     from: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
@@ -1473,22 +1472,26 @@ function ChartsView() {
   });
   const [range, setRange] = useState(draft);
   const barRef = useRef(null);
-  const pieRef = useRef(null);
+  const statusRef = useRef(null);
+  const categoryRef = useRef(null);
   const { data, loading, error } = useAsync(
     () =>
       Promise.all([
         api(`/admin/finance/charts/revenue?from=${range.from}&to=${range.to}`),
         api('/admin/finance/charts/order-status'),
+        api(`/admin/finance/charts/revenue-by-category?from=${range.from}&to=${range.to}`),
       ]),
     [range.from, range.to],
   );
   const revenue = data?.[0]?.data || [];
   const statuses = data?.[1] || [];
+  const categories = data?.[2]?.data || [];
+  const categoryTotal = categories.reduce((sum, row) => sum + row.revenue, 0);
   const totalRevenue = revenue.reduce((sum, row) => sum + row.revenue, 0);
   const totalOrders = revenue.reduce((sum, row) => sum + row.orders, 0);
 
   useEffect(() => {
-    if (!data || !barRef.current || !pieRef.current) return undefined;
+    if (!data || !barRef.current) return undefined;
     Chart.defaults.font.family = "'Be Vietnam Pro', system-ui, sans-serif";
     Chart.defaults.color = '#718178';
     const bar = new Chart(barRef.current, {
@@ -1501,6 +1504,7 @@ function ChartsView() {
             data: revenue.map((row) => row.revenue),
             backgroundColor: '#087f5b',
             borderRadius: 5,
+            maxBarThickness: 40,
           },
         ],
       },
@@ -1526,28 +1530,64 @@ function ChartsView() {
         },
       },
     });
-    const pie = new Chart(pieRef.current, {
-      type: 'pie',
+    const statusChart = statusRef.current && new Chart(statusRef.current, {
+      type: 'bar',
       data: {
         labels: statuses.map((row) => (ORDER_ST[row.status] || [row.status])[0]),
         datasets: [
           {
+            label: 'Số đơn',
             data: statuses.map((row) => row.count),
-            backgroundColor: ['#087f5b', '#4a80b5', '#d8ad4e', '#c86469', '#8a75b4', '#8b9d92', '#66b3b6'],
+            backgroundColor: '#087f5b',
+            borderRadius: 5,
+            maxBarThickness: 18,
           },
         ],
       },
-      options: { responsive: true, plugins: { legend: { position: 'right' } } },
+      options: {
+        indexAxis: 'y',
+        maintainAspectRatio: false,
+        layout: { padding: { left: 4 } },
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { beginAtZero: true, ticks: { precision: 0 } },
+          y: { grid: { display: false }, ticks: { autoSkip: false } },
+        },
+      },
+    });
+    const categoryChart = categoryRef.current && new Chart(categoryRef.current, {
+      type: 'pie',
+      data: {
+        labels: categories.map((row) => row.category),
+        datasets: [{
+          data: categories.map((row) => row.revenue),
+          backgroundColor: categories.map((_, index) => CATEGORY_CHART_COLORS[index % CATEGORY_CHART_COLORS.length]),
+          borderColor: '#fff',
+          borderWidth: 3,
+          hoverOffset: 8,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: 10 },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: {
+            label: (context) => `${context.label}: ${fmtVND(context.raw)} (${(context.raw / categoryTotal * 100).toFixed(1)}%)`,
+          } },
+        },
+      },
     });
     return () => {
       bar.destroy();
-      pie.destroy();
+      statusChart?.destroy();
+      categoryChart?.destroy();
     };
   }, [data]);
 
   return (
     <>
-      <h2 style={{ marginBottom: 16 }}>📈 Thống kê doanh thu</h2>
       <form
         className="toolbar"
         onSubmit={(event) => {
@@ -1579,19 +1619,56 @@ function ChartsView() {
         <LoadError error={error} />
       ) : (
         <>
-          <div className="row2" style={{ gridTemplateColumns: '1.6fr 1fr', alignItems: 'start' }}>
+          <div className="row2 admin-charts-row" style={{ gridTemplateColumns: '1.6fr 1fr', alignItems: 'start' }}>
             <div className="sect">
               <h2>📊 Doanh thu theo ngày</h2>
-              <canvas ref={barRef} height={120} />
+              <canvas ref={barRef} height={120} role="img" aria-label="Biểu đồ cột doanh thu theo ngày" />
             </div>
             <div className="sect">
-              <h2>🥧 Đơn hàng theo trạng thái</h2>
-              <canvas ref={pieRef} height={160} />
+              <h2>Đơn hàng theo trạng thái</h2>
+              {statuses.length ? (
+                <div className="admin-status-chart" style={{ height: Math.max(200, statuses.length * 30 + 36) }}>
+                  <canvas
+                    ref={statusRef}
+                    role="img"
+                    aria-label={statuses.map(({ status, count }) => `${ORDER_ST[status]?.[0] || status}: ${count} đơn`).join(', ')}
+                  />
+                </div>
+              ) : (
+                <p className="muted">Chưa có đơn hàng.</p>
+              )}
             </div>
           </div>
+          <section className="sect" aria-labelledby="category-revenue-title">
+            <h2 id="category-revenue-title">Tỷ lệ doanh thu theo danh mục sản phẩm</h2>
+            <p className="muted">Phí sàn thực thu từ đơn hàng, theo ngày thu phí (UTC), từ {range.from} đến {range.to}. Không gồm phí rút tiền.</p>
+            {categoryTotal > 0 ? (
+              <>
+                <p className="admin-category-total">Tổng doanh thu phí sàn từ đơn hàng: <b>{fmtVND(categoryTotal)}</b></p>
+                <div className="row2 admin-category-breakdown">
+                  <div className="admin-category-pie">
+                    <canvas ref={categoryRef} role="img" aria-label={`Biểu đồ tròn tỷ lệ doanh thu theo danh mục: ${categories.map((row) => `${row.category}: ${(row.revenue / categoryTotal * 100).toFixed(1)}%`).join(', ')}`} />
+                  </div>
+                  <div className="tblwrap">
+                    <table className="tbl admin-category-table">
+                      <caption className="sr-only">Doanh thu và tỷ lệ theo danh mục sản phẩm</caption>
+                      <thead><tr><th scope="col">Danh mục</th><th scope="col">Doanh thu</th><th scope="col">Tỷ lệ</th></tr></thead>
+                      <tbody>{categories.map((row, index) => (
+                        <tr key={row.categoryId ?? 'uncategorized'}>
+                          <th scope="row"><span className="admin-category-dot" aria-hidden="true" style={{ background: CATEGORY_CHART_COLORS[index % CATEGORY_CHART_COLORS.length] }} />{row.category}</th>
+                          <td>{fmtVND(row.revenue)}</td>
+                          <td>{(row.revenue / categoryTotal * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            ) : <p className="empty">Chưa có doanh thu từ đơn hàng trong khoảng ngày đã chọn.</p>}
+          </section>
           <div className="sect">
             <h2>📋 Số liệu chi tiết</h2>
-            <div className="stat-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
+            <div className="stat-grid admin-chart-summary">
               <div className="stat">
                 <div className="t">Tổng doanh thu ({range.from} → {range.to})</div>
                 <div className="v" style={{ color: 'var(--green-dark)' }}>{fmtVND(totalRevenue)}</div>
@@ -1628,49 +1705,36 @@ function OrdersView() {
 
   return (
     <>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 16,
-          flexWrap: 'wrap',
-          gap: 10,
+      <form
+        className="toolbar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setPage(1);
+          setAppliedQ(q.trim());
         }}
       >
-        <h2>🧾 Quản lý đơn hàng ({data?.meta?.total ?? 0})</h2>
-        <form
-          className="toolbar"
-          style={{ margin: 0 }}
-          onSubmit={(event) => {
-            event.preventDefault();
+        <select
+          className="input"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
             setPage(1);
-            setAppliedQ(q.trim());
           }}
         >
-          <select
-            className="input"
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Tất cả trạng thái</option>
-            {Object.keys(ORDER_ST).map((item) => (
-              <option key={item} value={item}>{ORDER_ST[item][0]}</option>
-            ))}
-          </select>
-          <input
-            className="input"
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            placeholder="Tìm mã đơn..."
-            style={{ minWidth: 150 }}
-          />
-          <button className="btn btn-line btn-sm">Tìm</button>
-        </form>
-      </div>
+          <option value="">Tất cả trạng thái</option>
+          {Object.keys(ORDER_ST).map((item) => (
+            <option key={item} value={item}>{ORDER_ST[item][0]}</option>
+          ))}
+        </select>
+        <input
+          className="input"
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+          placeholder="Tìm mã đơn..."
+          style={{ minWidth: 150 }}
+        />
+        <button className="btn btn-line btn-sm">Tìm</button>
+      </form>
       {loading ? (
         <Loading />
       ) : error ? (
@@ -1730,7 +1794,6 @@ function TransactionsView() {
 
   return (
     <>
-      <h2 style={{ marginBottom: 16 }}>💳 Giao dịch ví</h2>
       <form
         className="toolbar"
         onSubmit={(event) => {
@@ -1812,7 +1875,6 @@ function TransactionsView() {
 function WithdrawalsView() {
   return (
     <AdminList
-      title="💸 Yêu cầu rút tiền"
       url="/admin/finance/withdrawals"
       statuses={['PENDING', 'APPROVED', 'PAID', 'REJECTED', 'FAILED', 'CANCELLED']}
       render={(withdrawal, reload) => (
@@ -1825,7 +1887,6 @@ function WithdrawalsView() {
 function DisputesView() {
   return (
     <AdminList
-      title="⚖️ Tranh chấp"
       url="/disputes/admin/all"
       statuses={['OPEN', 'REVIEWING', 'CLOSED', 'REFUNDED', 'REJECTED']}
       render={(dispute, reload) => <DisputeCard dispute={dispute} onChanged={reload} />}
@@ -1836,7 +1897,6 @@ function DisputesView() {
 function ReturnsView() {
   return (
     <AdminList
-      title="↩️ Tiến trình trả hàng"
       url="/returns/admin"
       statuses={['REQUESTED', 'APPROVED', 'SHIPPED', 'RECEIVED', 'REFUNDED', 'REJECTED', 'CANCELLED']}
       render={(request, reload) => <ReturnCard request={request} onChanged={reload} />}
@@ -1919,7 +1979,6 @@ function PermissionsView() {
 
   return (
     <>
-      <h2>Phân quyền tài khoản</h2>
       <p className="muted">
         Không được đổi quyền của chính mình. Đổi role thu hồi phiên của tài khoản được sửa.
       </p>
@@ -2071,15 +2130,7 @@ function FeesView() {
 
   return (
     <>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 16,
-        }}
-      >
-        <h2>💰 Phí dịch vụ</h2>
+      <div className="admin-page-actions">
         <button className="btn btn-green btn-sm" onClick={() => edit(null)}>+ Tạo phí</button>
       </div>
       {loading ? (
@@ -2152,6 +2203,7 @@ function AdminArea() {
   const { id, tab = id ? 'orders' : undefined } = useParams();
   const { state } = useLocation();
   const navigate = useNavigate();
+  const sidebarRef = useRef(null);
   const { user, hasRole, clearSession } = useSession();
   const isFin = hasRole('ADMIN_FINANCE');
   const isCon = hasRole('ADMIN_CONTENT');
@@ -2172,6 +2224,16 @@ function AdminArea() {
   useEffect(() => {
     document.title = `${title} — Quản trị Nola2Hand`;
   }, [title]);
+
+  useLayoutEffect(() => {
+    const sidebar = sidebarRef.current;
+    const layout = sidebar.parentElement;
+    const update = () => layout.style.setProperty('--admin-sidebar-height', `${sidebar.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(sidebar, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, []);
 
   function logout() {
     clearSession();
@@ -2207,6 +2269,8 @@ function AdminArea() {
         return id ? <OrderDetail admin /> : <OrdersView />;
       case 'finance:transactions':
         return <TransactionsView />;
+      case 'finance:unmatched-transfers':
+        return <UnmatchedTransfers />;
       case 'finance:disputes':
         return <DisputesView />;
       case 'finance:fees':
@@ -2224,26 +2288,27 @@ function AdminArea() {
 
   return (
     <div className="alayout">
-      <aside className="aside">
-        <Link className="logo admin-logo" to="/admin">
-          <span className="brand-mark"><Icon name="cycle" /></span>
-          <span><span className="g">nola</span>2hand</span>
-        </Link>
-        <span className={`arole ${role}`}>
-          {role === 'finance' ? 'Quản trị tài chính' : 'Quản trị nội dung'}
-        </span>
-        {isFin && isCon && (
-          <div className="admin-role-switch" role="group" aria-label="Chọn vai trò quản trị">
-            <Link className={role === 'finance' ? 'on' : ''} to="/admin/overview">
-              Tài chính
-            </Link>
-            <Link className={role === 'content' ? 'on' : ''} to="/admin/pending">
-              Nội dung
-            </Link>
-          </div>
-        )}
-        <div className="admin-nav-label">Không gian làm việc</div>
-        <nav aria-label={`Quản trị ${roleName}`}>
+      <aside className="aside" ref={sidebarRef}>
+        <div className="admin-sidebar-top">
+          <Link className="logo admin-logo" to="/admin">
+            <span className="brand-mark"><Icon name="cycle" /></span>
+            <span><span className="g">nola</span>2hand</span>
+          </Link>
+          <span className={`arole ${role}`}>
+            {role === 'finance' ? 'Quản trị tài chính' : 'Quản trị nội dung'}
+          </span>
+          {isFin && isCon && (
+            <div className="admin-role-switch" role="group" aria-label="Chọn vai trò quản trị">
+              <Link className={role === 'finance' ? 'on' : ''} to="/admin/overview">
+                Tài chính
+              </Link>
+              <Link className={role === 'content' ? 'on' : ''} to="/admin/pending">
+                Nội dung
+              </Link>
+            </div>
+          )}
+        </div>
+        <nav className="admin-sidebar-nav" aria-label={`Quản trị ${roleName}`}>
           {tabs.map(([key, label]) => (
             <Link
               key={key}
@@ -2257,17 +2322,22 @@ function AdminArea() {
             </Link>
           ))}
         </nav>
-        <div className="admin-nav-label">Tài khoản</div>
-        <div className="admin-usercard">
-          <Avatar user={user} size={36} />
-          <div>
-            <b>{user?.fullName}</b>
-            <span>Quản trị {roleName.toLocaleLowerCase('vi')}</span>
+        <div className="admin-sidebar-account">
+          <div className="admin-nav-label">Tài khoản</div>
+          <div className="admin-usercard">
+            <Avatar user={user} size={36} />
+            <div>
+              <b>{user?.fullName}</b>
+              <span>Quản trị {roleName.toLocaleLowerCase('vi')}</span>
+            </div>
+            <button type="button" className="btn btn-line btn-sm admin-logout" onClick={logout}>Đăng xuất</button>
           </div>
-          <button onClick={logout} aria-label="Đăng xuất" title="Đăng xuất">↪</button>
         </div>
       </aside>
-      <div className="abody">{view()}</div>
+      <div className="abody">
+        {!(id && current === 'orders') && <h1 className="sr-only">{title}</h1>}
+        {view()}
+      </div>
     </div>
   );
 }

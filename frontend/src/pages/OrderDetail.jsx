@@ -13,6 +13,7 @@ import {
 } from '../ui';
 import { fmtDate, fmtVND, img, onImgError } from '../utils';
 import { ReturnCard } from './Returns';
+import ReviewForm from '../components/ReviewForm';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -256,63 +257,6 @@ function DisputeForm({ order, onDone }) {
   );
 }
 
-function ReviewForm({ order, onDone }) {
-  const toast = useToast();
-  const { closeModal } = useModal();
-  const [type, setType] = useState('SELLER');
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      await api(`/reviews/orders/${order.id}/reviews`, {
-        method: 'POST',
-        body: { rating: Number(rating), comment, type },
-      });
-      closeModal();
-      toast('Cảm ơn bạn đã đánh giá!', 'ok');
-      onDone?.();
-    } catch (error) {
-      toast(error.message, 'err');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit}>
-      <h3 style={{ marginBottom: 14 }}>⭐ Đánh giá sau mua</h3>
-      <div className="form-row">
-        <label className="lbl">Nội dung đánh giá</label>
-        <select className="input" value={type} onChange={(event) => setType(event.target.value)}>
-          <option value="SELLER">Người bán</option>
-          <option value="PRODUCT">Sản phẩm đã mua</option>
-        </select>
-      </div>
-      <div className="form-row">
-        <label className="lbl">Số sao</label>
-        <select className="input" value={rating} onChange={(event) => setRating(event.target.value)}>
-          <option value="5">★★★★★ (5)</option>
-          <option value="4">★★★★ (4)</option>
-          <option value="3">★★★ (3)</option>
-          <option value="2">★★ (2)</option>
-          <option value="1">★ (1)</option>
-        </select>
-      </div>
-      <div className="form-row">
-        <label className="lbl">Nhận xét</label>
-        <textarea className="input" rows={3} value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1000} />
-      </div>
-      <button className="btn btn-green" style={{ width: '100%' }} disabled={busy}>
-        {busy ? 'Đang gửi...' : 'Gửi đánh giá'}
-      </button>
-    </form>
-  );
-}
-
 function ReturnForm({ order, onDone }) {
   const toast = useToast();
   const { closeModal } = useModal();
@@ -547,7 +491,7 @@ function OrderDetailInner({ admin }) {
         disabled={disabled}
         onClick={() => openModal(<ReviewForm order={order} onDone={reload} />)}
       >
-        ⭐ Đánh giá người bán
+        ⭐ Đánh giá sản phẩm
       </button>,
     );
   }
@@ -694,6 +638,19 @@ function OrderDetailInner({ admin }) {
               )}
             </div>
           </div>
+
+          {order.review && (
+            <section className="card" style={{ padding: 20, marginBottom: 14 }}>
+              <h3 style={{ fontSize: 15, marginBottom: 10 }}>
+                {order.review.type === 'PRODUCT' ? 'Đánh giá sản phẩm đã gửi' : 'Đánh giá người bán đã gửi'}
+              </h3>
+              <p style={{ color: '#b45309' }} aria-label={`${order.review.rating} trên 5 sao`}>
+                {'★'.repeat(order.review.rating)}{'☆'.repeat(5 - order.review.rating)}
+              </p>
+              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{order.review.comment || 'Không có nhận xét.'}</p>
+              {order.review.type === 'PRODUCT' && <Link className="text-link" to={`/listing/${order.listingId}`}>Xem đánh giá trên trang sản phẩm</Link>}
+            </section>
+          )}
 
           <div className="card" style={{ padding: 20 }}>
             <h3 style={{ fontSize: 15, marginBottom: 14 }}>Lịch sử đơn hàng</h3>
